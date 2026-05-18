@@ -8,6 +8,7 @@ type TargetEnvironment = "local" | "production";
 
 type RunnableTestCase = {
   id: string;
+  runnableId: string;
   agent: AgentName;
   label: string;
   priority: string;
@@ -17,6 +18,7 @@ type RunnableTestCase = {
 const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   {
     id: "api-csrf-cors",
+    runnableId: "api-csrf-cors",
     agent: "C-API",
     label: "API CSRF and CORS headers",
     priority: "High",
@@ -24,6 +26,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-invalid-login",
+    runnableId: "api-invalid-login",
     agent: "C-API",
     label: "API invalid login error",
     priority: "High",
@@ -31,6 +34,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-register-valid-user",
+    runnableId: "api-register-valid-user",
     agent: "C-API",
     label: "API valid registration",
     priority: "High",
@@ -38,6 +42,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-me-current-user",
+    runnableId: "api-me-current-user",
     agent: "C-API",
     label: "API current user after registration",
     priority: "Medium",
@@ -45,6 +50,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-attempts-scoped",
+    runnableId: "api-attempts-scoped",
     agent: "C-API",
     label: "API login attempts scoped to user",
     priority: "Medium",
@@ -52,6 +58,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-duplicate-username",
+    runnableId: "api-duplicate-username",
     agent: "C-API",
     label: "API duplicate username handling",
     priority: "High",
@@ -59,6 +66,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-logout-with-csrf",
+    runnableId: "api-logout-with-csrf",
     agent: "C-API",
     label: "API logout with CSRF",
     priority: "Medium",
@@ -66,6 +74,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "api-attempts-isolated",
+    runnableId: "api-attempts-isolated",
     agent: "C-API",
     label: "API attempts isolated by user",
     priority: "Medium",
@@ -73,6 +82,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-page-sign-in",
+    runnableId: "ui-page-sign-in",
     agent: "C-UI",
     label: "UI sign-in page renders",
     priority: "Medium",
@@ -80,6 +90,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-page-register",
+    runnableId: "ui-page-register",
     agent: "C-UI",
     label: "UI register page renders",
     priority: "Medium",
@@ -87,6 +98,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-page-testing-dashboard",
+    runnableId: "ui-page-testing-dashboard",
     agent: "C-UI",
     label: "UI Testing Dashboard renders",
     priority: "Low",
@@ -94,6 +106,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-page-testing-reports",
+    runnableId: "ui-page-testing-reports",
     agent: "C-UI",
     label: "UI Testing reports renders",
     priority: "Low",
@@ -101,6 +114,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-page-test-plans",
+    runnableId: "ui-page-test-plans",
     agent: "C-UI",
     label: "UI Create Test Plans page renders",
     priority: "Low",
@@ -108,6 +122,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-invalid-login-error",
+    runnableId: "ui-invalid-login-error",
     agent: "C-UI",
     label: "UI invalid login backend error",
     priority: "High",
@@ -115,6 +130,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-register-user",
+    runnableId: "ui-register-user",
     agent: "C-UI",
     label: "UI registration backend flow",
     priority: "High",
@@ -122,6 +138,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-duplicate-username-error",
+    runnableId: "ui-duplicate-username-error",
     agent: "C-UI",
     label: "UI duplicate username backend error",
     priority: "High",
@@ -129,6 +146,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-attempts-data",
+    runnableId: "ui-attempts-data",
     agent: "C-UI",
     label: "UI attempts data available",
     priority: "Medium",
@@ -136,6 +154,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
   {
     id: "ui-logout-flow",
+    runnableId: "ui-logout-flow",
     agent: "C-UI",
     label: "UI logout backend flow",
     priority: "Medium",
@@ -151,6 +170,7 @@ type TestSetTree = {
   sourcePlans: string[];
   cases: Array<{
     id: string;
+    runnableId: string;
     fileName: string;
     label: string;
     agent: string;
@@ -222,6 +242,11 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
       setMessage("Select at least one test case.");
       return;
     }
+    const runnableCases = cases.filter((testCase) => testCase.runnableId);
+    if (runnableCases.length === 0) {
+      setMessage("Select at least one automated test case.");
+      return;
+    }
     const name = window.prompt("Name this test run:");
     if (!name?.trim()) {
       setMessage("Test run was not created. Enter a name to create one.");
@@ -233,7 +258,7 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
       createdAt: new Date().toISOString(),
       name: name.trim(),
       target,
-      cases,
+      cases: runnableCases,
     };
     let savedTestRuns: SavedTestRun[] = [];
     try {
@@ -246,7 +271,7 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
       savedTestRuns = [];
     }
     window.localStorage.setItem(TEST_RUNS_STORAGE_KEY, JSON.stringify([testRun, ...savedTestRuns]));
-    setMessage(`Created test run "${name.trim()}" with ${cases.length} test case${cases.length === 1 ? "" : "s"}.`);
+    setMessage(`Created test run "${name.trim()}" with ${runnableCases.length} automated test case${runnableCases.length === 1 ? "" : "s"}.`);
     router.push("/test-runs");
   }
 
@@ -288,11 +313,13 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
                         type="checkbox"
                         checked={selected.includes(testCase.id)}
                         onChange={() => toggleRunnableTestCase(target, testCase.id)}
+                        disabled={!testCase.runnableId}
                       />
                       <span>{testCase.label}</span>
                     </label>
                     <small>
                       {testCase.agent} | {testCase.priority} | {testCase.fileName}
+                      {testCase.runnableId ? "" : " | not automated"}
                     </small>
                   </li>
                 ))}

@@ -26,6 +26,7 @@ type TestSetTree = {
   sourcePlans: string[];
   cases: Array<{
     id: string;
+    runnableId: string;
     fileName: string;
     label: string;
     agent: string;
@@ -40,6 +41,27 @@ function isObject(value: JsonValue): value is { [key: string]: JsonValue } {
 function readString(value: JsonValue | undefined): string {
   return typeof value === "string" ? value : "";
 }
+
+const RUNNABLE_TEST_CASE_IDS = new Set([
+  "api-csrf-cors",
+  "api-invalid-login",
+  "api-register-valid-user",
+  "api-me-current-user",
+  "api-attempts-scoped",
+  "api-duplicate-username",
+  "api-logout-with-csrf",
+  "api-attempts-isolated",
+  "ui-page-sign-in",
+  "ui-page-register",
+  "ui-page-testing-dashboard",
+  "ui-page-testing-reports",
+  "ui-page-test-plans",
+  "ui-invalid-login-error",
+  "ui-register-user",
+  "ui-duplicate-username-error",
+  "ui-attempts-data",
+  "ui-logout-flow",
+]);
 
 async function loadTestSetTree(): Promise<TestSetTree[]> {
   const repoRoot = resolve(process.cwd(), "..");
@@ -87,8 +109,10 @@ async function loadTestSetTree(): Promise<TestSetTree[]> {
             const testCase = isObject(caseFile.case) ? caseFile.case : {};
             const rawCaseId = readString(testCase.id) || caseFileName;
             const caseId = `${folderName}/${rawCaseId}`;
+            const runnableId = RUNNABLE_TEST_CASE_IDS.has(rawCaseId) ? rawCaseId : "";
             return {
               id: caseId,
+              runnableId,
               fileName: caseFileName,
               label: readString(testCase.label) || rawCaseId,
               agent: readString(testCase.agent) || readString(caseFile.agent) || "Unknown",

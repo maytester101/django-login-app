@@ -6,6 +6,7 @@ type TargetEnvironment = "local" | "production";
 
 type TestRunCase = {
   id: string;
+  runnableId: string;
   agent: string;
   label: string;
   priority: string;
@@ -71,7 +72,7 @@ export default function TestRunsClient() {
           agent: "mixed",
           target: selectedTestRun.target,
           testRunName: selectedTestRun.name,
-          testCases: selectedTestRun.cases.map((testCase) => testCase.id),
+          testCases: selectedTestRun.cases.map((testCase) => testCase.runnableId || testCase.id),
         }),
       });
       const data = (await response.json()) as {
