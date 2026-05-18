@@ -17,3 +17,5 @@ frontend/.env*.local
 frontend/.vercel
 allReports/*
 !allReports/.gitkeep
+testCases/*
+!testCases/.gitkeep

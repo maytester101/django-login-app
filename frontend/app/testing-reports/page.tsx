@@ -97,6 +97,7 @@ export default async function TestingReportsPage() {
             <Link href="/register">Register</Link>
             <Link href="/attempts">Login attempts</Link>
             <Link href="/testing-dashboard">Testing Dashboard</Link>
+            <Link href="/test-cases">Test Cases</Link>
           </nav>
         </div>
         <p className="findings-subtitle">

@@ -102,6 +102,10 @@ a {
   margin: 0.5rem 0 0 1.45rem;
 }
 
+.testing-field {
+  margin: 0 0 1rem;
+}
+
 .testing-model-select span {
   display: block;
   margin-bottom: 0.35rem;
@@ -172,6 +176,48 @@ a {
   color: var(--text);
   font-size: 0.8rem;
   line-height: 1.45;
+}
+
+.test-case-process-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.test-case-process {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.test-case-process-status {
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.test-case-process-completed .test-case-process-status {
+  color: var(--success);
+}
+
+.test-case-process-failed .test-case-process-status {
+  color: var(--fail);
+}
+
+.test-case-process-interrupted .test-case-process-status {
+  color: var(--danger-text);
 }
 
 .card-wide {

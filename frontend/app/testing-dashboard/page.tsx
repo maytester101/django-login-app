@@ -13,12 +13,33 @@ const DEFAULT_LOCAL_MODELS: Record<AgentName, string> = {
   "C-UI": "gpt-oss:20b",
 };
 
+type RunResult = {
+  saved: boolean;
+};
+
+type TestCaseJobStatus = "queued" | "running" | "completed" | "failed";
+
+type TestCaseJob = {
+  id: string;
+  agent: AgentName;
+  model: string;
+  status: TestCaseJobStatus;
+  message: string;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  fileName?: string;
+};
+
 export default function TestingDashboardPage() {
   const [visibleTarget, setVisibleTarget] = useState<TargetEnvironment | null>(null);
   const [runningAgent, setRunningAgent] = useState<{
     agent: AgentName;
     target: TargetEnvironment;
   } | null>(null);
+  const [testCaseAgent, setTestCaseAgent] = useState<AgentName>("C-API");
+  const [testCaseModel, setTestCaseModel] = useState(DEFAULT_LOCAL_MODELS["C-API"]);
+  const [testCaseJobs, setTestCaseJobs] = useState<TestCaseJob[]>([]);
   const [selectedAgents, setSelectedAgents] = useState<
     Record<TargetEnvironment, AgentName[]>
   >({
@@ -29,16 +50,25 @@ export default function TestingDashboardPage() {
     local: "",
     production: "",
   });
-  const [selectedLocalModels, setSelectedLocalModels] =
-    useState<Record<AgentName, string>>(DEFAULT_LOCAL_MODELS);
-
   useEffect(() => {
     const hostname = window.location.hostname;
-    setVisibleTarget(
+    const target =
       hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1"
         ? "local"
-        : "production",
+        : "production";
+    setVisibleTarget(
+      target,
     );
+
+    if (target !== "local") {
+      return;
+    }
+
+    void refreshTestCaseJobs();
+    const interval = window.setInterval(() => {
+      void refreshTestCaseJobs();
+    }, 2500);
+    return () => window.clearInterval(interval);
   }, []);
 
   function toggleAgent(target: TargetEnvironment, agent: AgentName) {
@@ -59,31 +89,20 @@ export default function TestingDashboardPage() {
     setAgentStatus((current) => ({ ...current, [target]: status }));
   }
 
-  function selectLocalModel(agent: AgentName, model: string) {
-    setSelectedLocalModels((current) => ({
-      ...current,
-      [agent]: model,
-    }));
+  function selectTestCaseAgent(agent: AgentName) {
+    setTestCaseAgent(agent);
+    setTestCaseModel(DEFAULT_LOCAL_MODELS[agent]);
   }
 
-  async function runAgent(
-    agent: AgentName,
-    target: TargetEnvironment,
-    model?: string,
-  ): Promise<boolean> {
+  async function runAgent(agent: AgentName, target: TargetEnvironment): Promise<RunResult> {
     setRunningAgent({ agent, target });
-    setStatus(
-      target,
-      model
-        ? `Running ${agent} on ${target} with ${model}...`
-        : `Running ${agent} on ${target}...`,
-    );
+    setStatus(target, `Running ${agent} on ${target}...`);
 
     try {
       const response = await fetch("/api/agents/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent, target, model }),
+        body: JSON.stringify({ agent, target }),
       });
       const data = (await response.json()) as {
         completed?: boolean;
@@ -91,16 +110,78 @@ export default function TestingDashboardPage() {
         reportUrl?: string;
       };
       if (data.reportUrl || data.completed) {
-        return true;
+        return { saved: true };
       }
       setStatus(target, data.detail || `${agent} completed, but no report was generated.`);
-      return false;
+      return { saved: false };
     } catch {
       setStatus(target, `Could not start ${agent}.`);
-      return false;
+      return { saved: false };
     } finally {
       setRunningAgent(null);
     }
+  }
+
+  async function refreshTestCaseJobs() {
+    try {
+      const response = await fetch("/api/agents/test-cases", { cache: "no-store" });
+      const data = (await response.json()) as {
+        jobs?: TestCaseJob[];
+      };
+      if (response.ok && Array.isArray(data.jobs)) {
+        setTestCaseJobs(data.jobs);
+      }
+    } catch {
+      // Keep the last known list visible if polling fails.
+    }
+  }
+
+  async function createTestCases() {
+    try {
+      const response = await fetch("/api/agents/test-cases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent: testCaseAgent, model: testCaseModel }),
+      });
+      const data = (await response.json()) as {
+        detail?: string;
+        job?: TestCaseJob;
+      };
+      if (response.ok && data.job) {
+        setTestCaseJobs((current) => [...current, data.job as TestCaseJob]);
+      } else {
+        const failedJob: TestCaseJob = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          agent: testCaseAgent,
+          model: testCaseModel,
+          status: "failed",
+          message: data.detail || "Could not enqueue test case creation.",
+          createdAt: new Date().toISOString(),
+        };
+        setTestCaseJobs((current) => [...current, failedJob]);
+      }
+      await refreshTestCaseJobs();
+    } catch {
+      const failedJob: TestCaseJob = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        agent: testCaseAgent,
+        model: testCaseModel,
+        status: "failed",
+        message: "Could not enqueue test case creation.",
+        createdAt: new Date().toISOString(),
+      };
+      setTestCaseJobs((current) => [...current, failedJob]);
+    }
+  }
+
+  function visibleTestCaseJobs() {
+    const activeJobs = testCaseJobs.filter(
+      (job) => job.status === "queued" || job.status === "running",
+    );
+    const completedJobs = testCaseJobs
+      .filter((job) => job.status === "completed")
+      .slice(-4);
+    return [...activeJobs, ...completedJobs];
   }
 
   async function runSelectedAgents(target: TargetEnvironment) {
@@ -112,9 +193,8 @@ export default function TestingDashboardPage() {
 
     let savedReports = 0;
     for (const agent of agents) {
-      const model = target === "local" ? selectedLocalModels[agent] : undefined;
-      const saved = await runAgent(agent, target, model);
-      if (saved) {
+      const result = await runAgent(agent, target);
+      if (result.saved) {
         savedReports += 1;
       } else {
         return;
@@ -126,7 +206,7 @@ export default function TestingDashboardPage() {
       target === "local"
         ? `${savedReports} local testing report${
             savedReports === 1 ? "" : "s"
-          } saved. Open Testing reports to download.`
+          } saved. Open Testing reports to download reports.`
         : `${savedReports} production test${
             savedReports === 1 ? "" : "s"
           } completed.`,
@@ -159,22 +239,6 @@ export default function TestingDashboardPage() {
                     : "UI testing agent C-UI"}
                 </span>
               </label>
-              {target === "local" ? (
-                <label className="testing-model-select">
-                  <span>Local AI model for {agent}</span>
-                  <select
-                    value={selectedLocalModels[agent]}
-                    onChange={(event) => selectLocalModel(agent, event.target.value)}
-                    disabled={runningAgent !== null}
-                  >
-                    {LOCAL_MODELS.map((model) => (
-                      <option key={model} value={model}>
-                        {model}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
             </div>
           ))}
         </div>
@@ -198,10 +262,77 @@ export default function TestingDashboardPage() {
     );
   }
 
+  function renderTestCaseCard() {
+    const displayedJobs = visibleTestCaseJobs();
+    const queuedJobCount = testCaseJobs.filter((job) => job.status === "queued").length;
+    const queueIsFull = queuedJobCount >= 6;
+
+    return (
+      <section className="card testing-card" aria-labelledby="test-case-title">
+        <h2 id="test-case-title">Create test cases</h2>
+        <p className="subtitle">Select an agent and local AI model to create new test cases.</p>
+
+        <label className="testing-model-select testing-field">
+          <span>Testing agent</span>
+          <select
+            value={testCaseAgent}
+            onChange={(event) => selectTestCaseAgent(event.target.value as AgentName)}
+          >
+            {AGENTS.map((agent) => (
+              <option key={agent} value={agent}>
+                {agent === "C-API" ? "API testing agent C-API" : "UI testing agent C-UI"}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="testing-model-select testing-field">
+          <span>Local AI model</span>
+          <select
+            value={testCaseModel}
+            onChange={(event) => setTestCaseModel(event.target.value)}
+          >
+            {LOCAL_MODELS.map((model) => (
+              <option key={model} value={model}>
+                {model}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <button
+          className="btn-primary testing-run-button"
+          type="button"
+          onClick={createTestCases}
+          disabled={queueIsFull}
+        >
+          {queueIsFull ? "Queue full" : "Create test cases"}
+        </button>
+
+        {displayedJobs.length > 0 ? (
+          <ul className="test-case-process-list" aria-live="polite">
+            {displayedJobs.map((job) => (
+              <li className={`test-case-process test-case-process-${job.status}`} key={job.id}>
+                <span className="test-case-process-status">{job.status}</span>
+                <span>
+                  {job.agent} · {job.model}: {job.message}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="findings-link">
+          <Link href="/test-cases">View Test Cases →</Link>
+        </p>
+      </section>
+    );
+  }
+
   return (
     <div className="centered-page">
       <main className="home-stack">
         {visibleTarget ? renderTestingCard(visibleTarget) : null}
+        {visibleTarget === "local" ? renderTestCaseCard() : null}
 
         <Link className="back-link" href="/">
           Back to sign in
