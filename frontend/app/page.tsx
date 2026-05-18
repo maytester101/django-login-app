@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
@@ -74,6 +75,9 @@ export default function LoginPage() {
             </button>
           </form>
 
+          <Link className="btn-secondary" href="/register">
+            Create account
+          </Link>
         </section>
       </main>
     </div>
