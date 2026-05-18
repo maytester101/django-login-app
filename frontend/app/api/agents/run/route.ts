@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_AGENTS = new Set(["C-API", "C-UI"]);
 const ALLOWED_TARGETS = new Set(["local", "production"]);
+const LOCAL_MODEL_OPTIONS = new Set(["qwen2.5:14b", "gpt-oss:20b"]);
 const DEFAULT_AGENT_CONFIGS: Record<string, AgentConfig> = {
   "C-API": {
     name: "C-API",
@@ -207,6 +208,16 @@ async function loadAgentConfig(repoRoot: string, agent: string): Promise<AgentCo
   } catch {
     return DEFAULT_AGENT_CONFIGS[agent];
   }
+}
+
+function withSelectedModel(config: AgentConfig, model?: string): AgentConfig {
+  if (!model) {
+    return config;
+  }
+  return {
+    ...config,
+    model,
+  };
 }
 
 function parseJson(text: string): JsonValue {
@@ -572,7 +583,7 @@ async function runUiTests(
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as
-    | { agent?: string; target?: string }
+    | { agent?: string; target?: string; model?: string }
     | null;
   const agent = body?.agent;
   if (!agent || !ALLOWED_AGENTS.has(agent)) {
@@ -581,6 +592,10 @@ export async function POST(request: NextRequest) {
   const target = body?.target;
   if (!target || !ALLOWED_TARGETS.has(target)) {
     return NextResponse.json({ detail: "Unknown testing target." }, { status: 400 });
+  }
+  const selectedModel = typeof body?.model === "string" ? body.model.trim() : "";
+  if (target === "local" && selectedModel && !LOCAL_MODEL_OPTIONS.has(selectedModel)) {
+    return NextResponse.json({ detail: "Unknown local AI model." }, { status: 400 });
   }
 
   const localRequest = isLocalRequest(request);
@@ -595,8 +610,12 @@ export async function POST(request: NextRequest) {
   }
 
   const repoRoot = resolve(process.cwd(), "..");
-  const config = await loadAgentConfig(repoRoot, agent);
+  const baseConfig = await loadAgentConfig(repoRoot, agent);
   const targetEnvironment = target as TargetEnvironment;
+  const config = withSelectedModel(
+    baseConfig,
+    targetEnvironment === "local" ? selectedModel : undefined,
+  );
   const targets = getTargets(targetEnvironment, request);
 
   try {

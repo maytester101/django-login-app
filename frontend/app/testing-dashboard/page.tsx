@@ -7,6 +7,11 @@ type AgentName = "C-API" | "C-UI";
 type TargetEnvironment = "local" | "production";
 
 const AGENTS: AgentName[] = ["C-API", "C-UI"];
+const LOCAL_MODELS = ["qwen2.5:14b", "gpt-oss:20b"];
+const DEFAULT_LOCAL_MODELS: Record<AgentName, string> = {
+  "C-API": "qwen2.5:14b",
+  "C-UI": "gpt-oss:20b",
+};
 
 export default function TestingDashboardPage() {
   const [visibleTarget, setVisibleTarget] = useState<TargetEnvironment | null>(null);
@@ -24,6 +29,8 @@ export default function TestingDashboardPage() {
     local: "",
     production: "",
   });
+  const [selectedLocalModels, setSelectedLocalModels] =
+    useState<Record<AgentName, string>>(DEFAULT_LOCAL_MODELS);
 
   useEffect(() => {
     const hostname = window.location.hostname;
@@ -52,15 +59,31 @@ export default function TestingDashboardPage() {
     setAgentStatus((current) => ({ ...current, [target]: status }));
   }
 
-  async function runAgent(agent: AgentName, target: TargetEnvironment): Promise<boolean> {
+  function selectLocalModel(agent: AgentName, model: string) {
+    setSelectedLocalModels((current) => ({
+      ...current,
+      [agent]: model,
+    }));
+  }
+
+  async function runAgent(
+    agent: AgentName,
+    target: TargetEnvironment,
+    model?: string,
+  ): Promise<boolean> {
     setRunningAgent({ agent, target });
-    setStatus(target, `Running ${agent} on ${target}...`);
+    setStatus(
+      target,
+      model
+        ? `Running ${agent} on ${target} with ${model}...`
+        : `Running ${agent} on ${target}...`,
+    );
 
     try {
       const response = await fetch("/api/agents/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent, target }),
+        body: JSON.stringify({ agent, target, model }),
       });
       const data = (await response.json()) as {
         completed?: boolean;
@@ -89,7 +112,8 @@ export default function TestingDashboardPage() {
 
     let savedReports = 0;
     for (const agent of agents) {
-      const saved = await runAgent(agent, target);
+      const model = target === "local" ? selectedLocalModels[agent] : undefined;
+      const saved = await runAgent(agent, target, model);
       if (saved) {
         savedReports += 1;
       } else {
@@ -121,19 +145,37 @@ export default function TestingDashboardPage() {
 
         <div className="testing-options" aria-label={`Select ${target} testing agents`}>
           {AGENTS.map((agent) => (
-            <label className="testing-option" key={`${target}-${agent}`}>
-              <input
-                type="checkbox"
-                checked={selected.includes(agent)}
-                onChange={() => toggleAgent(target, agent)}
-                disabled={runningAgent !== null}
-              />
-              <span>
-                {agent === "C-API"
-                  ? "API testing agent C-API"
-                  : "UI testing agent C-UI"}
-              </span>
-            </label>
+            <div className="testing-option" key={`${target}-${agent}`}>
+              <label className="testing-agent-toggle">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(agent)}
+                  onChange={() => toggleAgent(target, agent)}
+                  disabled={runningAgent !== null}
+                />
+                <span>
+                  {agent === "C-API"
+                    ? "API testing agent C-API"
+                    : "UI testing agent C-UI"}
+                </span>
+              </label>
+              {target === "local" ? (
+                <label className="testing-model-select">
+                  <span>Local AI model for {agent}</span>
+                  <select
+                    value={selectedLocalModels[agent]}
+                    onChange={(event) => selectLocalModel(agent, event.target.value)}
+                    disabled={runningAgent !== null}
+                  >
+                    {LOCAL_MODELS.map((model) => (
+                      <option key={model} value={model}>
+                        {model}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
           ))}
         </div>
         <button
