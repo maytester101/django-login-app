@@ -51,6 +51,76 @@ a {
   color: inherit;
 }
 
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+
+.app-side-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: 100vh;
+  padding: 1.25rem;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.app-side-nav-brand {
+  display: block;
+  margin-bottom: 1.25rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-side-nav-links {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.app-side-nav-link {
+  display: block;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-side-nav-link:hover,
+.app-side-nav-link.active {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-shell-content {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    display: block;
+  }
+
+  .app-side-nav {
+    position: static;
+    min-height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .app-side-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
 .centered-page {
   min-height: 100vh;
   display: grid;
@@ -70,7 +140,7 @@ a {
 
 .home-stack {
   width: 100%;
-  max-width: 380px;
+  max-width: 720px;
   display: grid;
   gap: 1rem;
 }
@@ -81,6 +151,10 @@ a {
 
 .testing-card {
   padding: 1.25rem 2rem;
+}
+
+.test-case-creator-card {
+  max-width: none;
 }
 
 .testing-card h2 {
@@ -127,6 +201,20 @@ a {
   gap: 0.75rem;
 }
 
+.testing-case-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.testing-case-group h3 {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .testing-option {
   margin: 0;
   padding: 0.7rem 0.8rem;
@@ -155,6 +243,88 @@ a {
 
 .testing-run-button {
   margin-top: 0.85rem;
+}
+
+.test-set-tree {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.test-set-tree h3 {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.test-set-tree-list,
+.test-set-case-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.test-set-tree-item {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.test-set-tree-item summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  cursor: pointer;
+}
+
+.test-set-tree-item summary span {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.test-set-tree-item summary small,
+.test-set-case-item small,
+.test-set-tree-meta,
+.test-set-tree-empty {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.test-set-tree-meta {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0 0.8rem 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.test-set-case-list {
+  padding: 0 0.8rem 0.8rem 1.45rem;
+}
+
+.test-set-case-item {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.55rem 0.65rem;
+  border-left: 2px solid var(--border);
+  background: var(--surface);
+}
+
+.test-set-case-item span {
+  font-weight: 600;
+}
+
+.test-set-tree-empty {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
 }
 
 .agent-run-status {
@@ -869,4 +1039,92 @@ tr:last-child td {
 .testing-report-item span {
   color: var(--muted);
   font-size: 13px;
+}
+
+.test-plan-table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.test-plan-table {
+  min-width: 760px;
+}
+
+.test-plan-select-cell {
+  width: 48px;
+  text-align: center;
+}
+
+.test-plan-select-cell input {
+  margin: 0;
+}
+
+.test-plan-file-name {
+  max-width: 360px;
+}
+
+.test-plan-file-name a {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.test-plan-file-name a:hover {
+  color: var(--accent);
+}
+
+.test-plan-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.test-plan-table-toolbar span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-right: auto;
+}
+
+.test-plan-table-status {
+  margin: 0 0 0.75rem;
+}
+
+.test-plan-action {
+  width: auto;
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.test-plan-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.test-plan-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.test-plan-action-danger {
+  color: var(--danger-text);
+}
+
+.test-plan-action-danger:hover:not(:disabled) {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }

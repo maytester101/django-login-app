@@ -19,3 +19,5 @@ allReports/*
 !allReports/.gitkeep
 testCases/*
 !testCases/.gitkeep
+testSets/*
+!testSets/.gitkeep

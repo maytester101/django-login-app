@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -11,7 +11,7 @@ const MAX_PARALLEL_TEST_CASE_JOBS = 2;
 const MAX_QUEUED_TEST_CASE_JOBS = 6;
 const TEST_CASE_JOBS_FILE = ".test-case-jobs.json";
 const TEST_CASE_FILE_PATTERN =
-  /^C-(API|UI)-local-[a-zA-Z0-9_-]+-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.md$/;
+  /^(?:TestPlan-\d+|(?:TestPlan-|Suite-)?(?:C-(API|UI)-)?local-[a-zA-Z0-9_-]+-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2})\.md$/;
 
 const DEFAULT_AGENT_CONFIGS: Record<string, AgentConfig> = {
   "C-API": {
@@ -82,20 +82,25 @@ function isObject(value: JsonValue): value is { [key: string]: JsonValue } {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function formatTimestampForFile(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-    pad(date.getHours()),
-    pad(date.getMinutes()),
-    pad(date.getSeconds()),
-  ].join("-");
+function getValidTestPlanFile(request: NextRequest): string | null {
+  const fileName = request.nextUrl.searchParams.get("file") || "";
+  return TEST_CASE_FILE_PATTERN.test(fileName) ? fileName : null;
 }
 
-function sanitizeFilePart(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+async function getNextTestPlanFileName(testCasesDir: string): Promise<string> {
+  try {
+    const entries = await readdir(testCasesDir);
+    const highest = entries.reduce((currentHighest, entry) => {
+      const match = entry.match(/^TestPlan-(\d+)\.md$/);
+      if (!match) {
+        return currentHighest;
+      }
+      return Math.max(currentHighest, Number(match[1]));
+    }, 0);
+    return `TestPlan-${String(highest + 1).padStart(4, "0")}.md`;
+  } catch {
+    return "TestPlan-0001.md";
+  }
 }
 
 async function loadAgentConfig(repoRoot: string, agent: string): Promise<AgentConfig> {
@@ -159,7 +164,7 @@ async function generateSuggestedTestCases(agent: string, config: AgentConfig): P
     }
     const data = parseJson(text);
     if (!isObject(data) || typeof data.response !== "string" || !data.response.trim()) {
-      throw new Error("Ollama did not return generated test cases.");
+      throw new Error("Ollama did not return a generated test plan.");
     }
     return data.response.trim();
   } finally {
@@ -175,11 +180,10 @@ async function saveGeneratedTestCases(
 ) {
   const createdAt = new Date();
   const testCasesDir = resolve(repoRoot, "testCases");
-  const safeModel = sanitizeFilePart(model) || "model";
-  const fileName = `${agent}-local-${safeModel}-${formatTimestampForFile(createdAt)}.md`;
+  const fileName = await getNextTestPlanFileName(testCasesDir);
   const testCasesPath = resolve(testCasesDir, fileName);
   const testCases = [
-    `# Suggested test cases for ${agent}`,
+    `# Suggested test plan for ${agent}`,
     "",
     `Agent: ${agent}`,
     "Environment: local",
@@ -266,7 +270,7 @@ async function processJob(repoRoot: string, job: TestCaseJob): Promise<void> {
     await updateJob(repoRoot, job.id, {
       status: "failed",
       finishedAt: new Date().toISOString(),
-      message: error instanceof Error ? error.message : "Could not create test cases.",
+      message: error instanceof Error ? error.message : "Could not create the test plan.",
     });
   } finally {
     activeJobIds.delete(job.id);
@@ -301,7 +305,7 @@ async function startQueuedJobs(repoRoot: string): Promise<void> {
     const runningJob = await updateJob(repoRoot, job.id, {
       status: "running",
       startedAt: new Date().toISOString(),
-      message: `Creating test cases with ${job.model}...`,
+      message: `Creating test plan with ${job.model}...`,
     });
     if (runningJob) {
       void processJob(repoRoot, runningJob);
@@ -314,7 +318,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         detail:
-          "Test case generation is local-only. Open the app from http://localhost:3002 to use it.",
+          "Test plan generation is local-only. Open the app from http://localhost:3002 to use it.",
       },
       { status: 403 },
     );
@@ -346,7 +350,7 @@ export async function POST(request: NextRequest) {
   const queuedJobs = jobs.filter((item) => item.status === "queued");
   if (queuedJobs.length >= MAX_QUEUED_TEST_CASE_JOBS) {
     return NextResponse.json(
-      { detail: "Test case queue is full. Wait for a queued job to start." },
+      { detail: "Test plan queue is full. Wait for a queued job to start." },
       { status: 429 },
     );
   }
@@ -363,7 +367,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         detail:
-          "Test case downloads are local-only. Open the app from http://localhost:3002 to use them.",
+          "Test plan downloads are local-only. Open the app from http://localhost:3002 to use them.",
       },
       { status: 403 },
     );
@@ -377,7 +381,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!TEST_CASE_FILE_PATTERN.test(fileName)) {
-    return NextResponse.json({ detail: "Unknown test case file." }, { status: 400 });
+    return NextResponse.json({ detail: "Unknown test plan file." }, { status: 400 });
   }
 
   const testCasesPath = resolve(repoRoot, "testCases", fileName);
@@ -391,6 +395,64 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch {
-    return NextResponse.json({ detail: "Test case file was not found." }, { status: 404 });
+    return NextResponse.json({ detail: "Test plan file was not found." }, { status: 404 });
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  if (!isLocalRequest(request)) {
+    return NextResponse.json(
+      {
+        detail:
+          "Test plan archive actions are local-only. Open the app from http://localhost:3002 to use them.",
+      },
+      { status: 403 },
+    );
+  }
+
+  const repoRoot = resolve(process.cwd(), "..");
+  const fileName = getValidTestPlanFile(request);
+  if (!fileName) {
+    return NextResponse.json({ detail: "Unknown test plan file." }, { status: 400 });
+  }
+
+  const testCasesDir = resolve(repoRoot, "testCases");
+  const archiveDir = resolve(testCasesDir, "archive");
+  const currentPath = resolve(testCasesDir, fileName);
+  const archivePath = resolve(archiveDir, fileName);
+
+  try {
+    await mkdir(archiveDir, { recursive: true });
+    await rename(currentPath, archivePath);
+    return NextResponse.json({ archived: true, fileName });
+  } catch {
+    return NextResponse.json({ detail: "Test plan file was not found." }, { status: 404 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!isLocalRequest(request)) {
+    return NextResponse.json(
+      {
+        detail:
+          "Test plan delete actions are local-only. Open the app from http://localhost:3002 to use them.",
+      },
+      { status: 403 },
+    );
+  }
+
+  const repoRoot = resolve(process.cwd(), "..");
+  const fileName = getValidTestPlanFile(request);
+  if (!fileName) {
+    return NextResponse.json({ detail: "Unknown test plan file." }, { status: 400 });
+  }
+
+  const testCasesPath = resolve(repoRoot, "testCases", fileName);
+
+  try {
+    await unlink(testCasesPath);
+    return NextResponse.json({ deleted: true, fileName });
+  } catch {
+    return NextResponse.json({ detail: "Test plan file was not found." }, { status: 404 });
   }
 }

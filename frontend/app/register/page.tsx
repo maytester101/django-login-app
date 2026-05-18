@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
@@ -77,9 +76,6 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <Link className="back-link" href="/">
-          Back to sign in
-        </Link>
       </main>
     </div>
   );

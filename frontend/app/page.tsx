@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
@@ -75,15 +74,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <Link className="btn-secondary" href="/register">
-            Create account
-          </Link>
-        </section>
-
-        <section className="card testing-card" aria-label="Reports">
-          <p className="findings-link">
-            <Link href="/testing-dashboard">Open Testing Dashboard →</Link>
-          </p>
         </section>
       </main>
     </div>

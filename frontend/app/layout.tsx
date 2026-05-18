@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AppSideNav from "./AppSideNav";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,7 +14,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body suppressHydrationWarning>{children}</body>
+      <body suppressHydrationWarning>
+        <div className="app-shell">
+          <AppSideNav />
+          <div className="app-shell-content">{children}</div>
+        </div>
+      </body>
     </html>
   );
 }

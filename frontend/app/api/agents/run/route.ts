@@ -7,6 +7,37 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_AGENTS = new Set(["C-API", "C-UI"]);
 const ALLOWED_TARGETS = new Set(["local", "production"]);
+const TEST_CASES_BY_AGENT: Record<string, string[]> = {
+  "C-API": [
+    "api-removed-report-endpoint",
+    "api-me-requires-auth",
+    "api-attempts-requires-auth",
+    "api-csrf-cors",
+    "api-login-cors-preflight",
+    "api-invalid-login",
+    "api-register-valid-user",
+    "api-me-current-user",
+    "api-attempts-scoped",
+    "api-duplicate-username",
+    "api-logout-requires-csrf",
+    "api-logout-with-csrf",
+    "api-login-after-logout",
+    "api-second-user-register",
+    "api-attempts-isolated",
+  ],
+  "C-UI": [
+    "ui-page-sign-in",
+    "ui-page-register",
+    "ui-page-testing-dashboard",
+    "ui-page-testing-reports",
+    "ui-page-test-plans",
+    "ui-invalid-login-error",
+    "ui-register-user",
+    "ui-duplicate-username-error",
+    "ui-attempts-data",
+    "ui-logout-flow",
+  ],
+};
 const DEFAULT_AGENT_CONFIGS: Record<string, AgentConfig> = {
   "C-API": {
     name: "C-API",
@@ -260,6 +291,19 @@ function record(results: TestResult[], name: string, passed: boolean, evidence: 
   results.push({ name, passed, evidence });
 }
 
+function recordSelected(
+  results: TestResult[],
+  selectedTestCases: Set<string> | null,
+  id: string,
+  name: string,
+  passed: boolean,
+  evidence: string,
+): void {
+  if (!selectedTestCases || selectedTestCases.has(id)) {
+    record(results, name, passed, evidence);
+  }
+}
+
 function formatResults(
   agent: string,
   config: AgentConfig,
@@ -300,6 +344,7 @@ async function runApiTests(
   config: AgentConfig,
   targets: RunnerTargets,
   target: TargetEnvironment,
+  selectedTestCases: Set<string> | null,
 ): Promise<string> {
   const username = `qa-c-${Date.now()}`;
   const secondUsername = `${username}-b`;
@@ -309,32 +354,40 @@ async function runApiTests(
   const session = new TestSession(targets.apiBase, targets.webOrigin);
 
   let response = await session.request("GET", "/api/agent-bug-report/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-removed-report-endpoint",
     "removed agent report endpoint returns 404",
     response.status === 404 && isObject(response.json),
     `status=${response.status}`,
   );
 
   response = await session.request("GET", "/api/me/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-me-requires-auth",
     "unauthenticated /api/me/ is rejected",
     response.status === 401 || response.status === 403,
     `status=${response.status}`,
   );
 
   response = await session.request("GET", "/api/attempts/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-attempts-requires-auth",
     "unauthenticated /api/attempts/ is rejected",
     response.status === 401 || response.status === 403,
     `status=${response.status}`,
   );
 
   response = await session.refreshCsrf();
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-csrf-cors",
     "/api/csrf/ returns token and CORS headers",
     response.status === 200 &&
       Boolean(session.csrfToken) &&
@@ -354,7 +407,14 @@ async function runApiTests(
       },
     },
   );
-  record(results, "CORS preflight /api/login/ succeeds", response.status === 200, `status=${response.status}`);
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-login-cors-preflight",
+    "CORS preflight /api/login/ succeeds",
+    response.status === 200,
+    `status=${response.status}`,
+  );
 
   response = await session.request(
     "POST",
@@ -362,8 +422,10 @@ async function runApiTests(
     { username: "qa-c-no-such-user", password: "bad" },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-invalid-login",
     "invalid login is rejected with JSON detail",
     response.status === 400 && isObject(response.json) && typeof response.json.detail === "string",
     `status=${response.status} body=${response.text}`,
@@ -376,24 +438,30 @@ async function runApiTests(
     { username, password },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-register-valid-user",
     "valid registration creates user",
     response.status === 201 && isObject(response.json) && response.json.username === username,
     `status=${response.status} user=${username}`,
   );
 
   response = await session.request("GET", "/api/me/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-me-current-user",
     "/api/me/ returns current user",
     response.status === 200 && isObject(response.json) && response.json.username === username,
     `status=${response.status}`,
   );
 
   response = await session.request("GET", "/api/attempts/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-attempts-scoped",
     "/api/attempts/ returns scoped attempts",
     response.status === 200 &&
       Array.isArray(response.json) &&
@@ -409,16 +477,20 @@ async function runApiTests(
     { username, password },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-duplicate-username",
     "duplicate username is rejected",
     response.status === 400 && response.text.includes("That username is already taken."),
     `status=${response.status} body=${response.text}`,
   );
 
   response = await session.request("POST", "/api/logout/", {});
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-logout-requires-csrf",
     "logout without CSRF is rejected",
     response.status === 403,
     `status=${response.status} body=${response.text}`,
@@ -426,7 +498,14 @@ async function runApiTests(
 
   await session.refreshCsrf();
   response = await session.request("POST", "/api/logout/", {}, { csrf: true });
-  record(results, "logout with CSRF succeeds", response.status === 204, `status=${response.status}`);
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-logout-with-csrf",
+    "logout with CSRF succeeds",
+    response.status === 204,
+    `status=${response.status}`,
+  );
 
   await session.refreshCsrf();
   response = await session.request(
@@ -435,8 +514,10 @@ async function runApiTests(
     { username, password },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-login-after-logout",
     "valid login succeeds after logout",
     response.status === 200 && isObject(response.json) && response.json.username === username,
     `status=${response.status}`,
@@ -450,10 +531,19 @@ async function runApiTests(
     { username: secondUsername, password: secondPassword },
     { csrf: true },
   );
-  record(results, "second user registration succeeds", response.status === 201, `status=${response.status}`);
-  response = await secondSession.request("GET", "/api/attempts/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "api-second-user-register",
+    "second user registration succeeds",
+    response.status === 201,
+    `status=${response.status}`,
+  );
+  response = await secondSession.request("GET", "/api/attempts/");
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-attempts-isolated",
     "attempts are isolated by user",
     response.status === 200 &&
       Array.isArray(response.json) &&
@@ -482,19 +572,23 @@ async function runUiTests(
   config: AgentConfig,
   targets: RunnerTargets,
   target: TargetEnvironment,
+  selectedTestCases: Set<string> | null,
 ): Promise<string> {
   const results: TestResult[] = [];
 
-  for (const [path, expectedText] of [
-    ["/", "Sign in"],
-    ["/register", "Create account"],
-    ["/testing-dashboard", "Testing Dashboard"],
-    ["/testing-reports", "Testing reports"],
-    ["/test-cases", "Test Cases"],
+  for (const [id, path, expectedText] of [
+    ["ui-page-sign-in", "/", "Sign in"],
+    ["ui-page-register", "/register", "Create account"],
+    ["ui-page-testing-dashboard", "/testing-dashboard", "Testing Dashboard"],
+    ["ui-page-test-suites", "/test-suites", "Test Runs"],
+    ["ui-page-testing-reports", "/testing-reports", "Testing reports"],
+    ["ui-page-test-plans", "/test-plans", "Create Test Plans"],
   ] as const) {
     const response = await fetchText(`${targets.webBase}${path}`);
-    record(
+    recordSelected(
       results,
+      selectedTestCases,
+      id,
       `${path} renders expected content`,
       response.status === 200 && response.text.includes(expectedText),
       `status=${response.status} expected=${expectedText}`,
@@ -512,8 +606,10 @@ async function runUiTests(
     { username: "qa-c-ui-no-such-user", password: "bad" },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "ui-invalid-login-error",
     "invalid login backend returns UI error message",
     response.status === 400 && response.text.includes("Invalid username or password."),
     `status=${response.status} body=${response.text}`,
@@ -526,8 +622,10 @@ async function runUiTests(
     { username, password },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "ui-register-user",
     "registration flow backend creates throwaway user",
     response.status === 201,
     `status=${response.status} user=${username}`,
@@ -540,16 +638,20 @@ async function runUiTests(
     { username, password: "Other-pass-12345" },
     { csrf: true },
   );
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "ui-duplicate-username-error",
     "duplicate username backend returns UI error message",
     response.status === 400 && response.text.includes("That username is already taken."),
     `status=${response.status} body=${response.text}`,
   );
 
   response = await session.request("GET", "/api/attempts/");
-  record(
+  recordSelected(
     results,
+    selectedTestCases,
+    "ui-attempts-data",
     "attempts data available for UI table",
     response.status === 200 && Array.isArray(response.json) && response.json.length >= 1,
     `status=${response.status} count=${Array.isArray(response.json) ? response.json.length : 0}`,
@@ -557,7 +659,14 @@ async function runUiTests(
 
   await session.refreshCsrf();
   response = await session.request("POST", "/api/logout/", {}, { csrf: true });
-  record(results, "logout flow backend succeeds", response.status === 204, `status=${response.status}`);
+  recordSelected(
+    results,
+    selectedTestCases,
+    "ui-logout-flow",
+    "logout flow backend succeeds",
+    response.status === 204,
+    `status=${response.status}`,
+  );
 
   return formatResults(
     "C-UI",
@@ -573,7 +682,7 @@ async function runUiTests(
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as
-    | { agent?: string; target?: string }
+    | { agent?: string; target?: string; testCases?: string[] }
     | null;
   const agent = body?.agent;
   if (!agent || !ALLOWED_AGENTS.has(agent)) {
@@ -599,12 +708,26 @@ export async function POST(request: NextRequest) {
   const config = await loadAgentConfig(repoRoot, agent);
   const targetEnvironment = target as TargetEnvironment;
   const targets = getTargets(targetEnvironment, request);
+  const requestedTestCases = Array.isArray(body?.testCases)
+    ? body.testCases.filter((testCase): testCase is string => typeof testCase === "string")
+    : [];
+  const allowedTestCases = TEST_CASES_BY_AGENT[agent] || [];
+  const selectedTestCases =
+    requestedTestCases.length > 0
+      ? new Set(requestedTestCases.filter((testCase) => allowedTestCases.includes(testCase)))
+      : null;
+  if (requestedTestCases.length > 0 && selectedTestCases?.size === 0) {
+    return NextResponse.json(
+      { detail: "Select at least one runnable test case for this agent." },
+      { status: 400 },
+    );
+  }
 
   try {
     const output =
       agent === "C-API"
-        ? await runApiTests(config, targets, targetEnvironment)
-        : await runUiTests(config, targets, targetEnvironment);
+        ? await runApiTests(config, targets, targetEnvironment, selectedTestCases)
+        : await runUiTests(config, targets, targetEnvironment, selectedTestCases);
     if (!localRequest) {
       const report = await saveProductionRunReport(
         targets.apiBase,
