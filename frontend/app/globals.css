@@ -269,6 +269,52 @@ a {
   gap: 0.5rem;
 }
 
+.test-suite-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.test-suite-group + .test-suite-group {
+  margin-top: 1rem;
+}
+
+.test-suite-group h4 {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.test-run-summary {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.85rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.test-run-select-all {
+  margin: 0 0 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.test-run-list,
+.test-run-detail {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.test-run-list {
+  margin-bottom: 1rem;
+}
+
+.test-run-case-list {
+  padding: 0;
+}
+
 .test-set-tree-item {
   border: 1px solid var(--border);
   border-radius: 6px;

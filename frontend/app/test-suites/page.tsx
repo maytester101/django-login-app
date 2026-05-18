@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import TestSuitesClient from "./TestSuitesClient";
 
 export const metadata = {
-  title: "Test Runs - django-login-app",
-  description: "Run local and production tests.",
+  title: "Test Suites - django-login-app",
+  description: "Build test runs from available local and production test suites.",
 };
 
 export const dynamic = "force-dynamic";
@@ -25,6 +25,7 @@ type TestSetTree = {
   folderName: string;
   sourcePlans: string[];
   cases: Array<{
+    id: string;
     fileName: string;
     label: string;
     agent: string;
@@ -84,9 +85,12 @@ async function loadTestSetTree(): Promise<TestSetTree[]> {
             const parsedCase = JSON.parse(content) as JsonValue;
             const caseFile = isObject(parsedCase) ? parsedCase : {};
             const testCase = isObject(caseFile.case) ? caseFile.case : {};
+            const rawCaseId = readString(testCase.id) || caseFileName;
+            const caseId = `${folderName}/${rawCaseId}`;
             return {
+              id: caseId,
               fileName: caseFileName,
-              label: readString(testCase.label) || readString(testCase.id) || caseFileName,
+              label: readString(testCase.label) || rawCaseId,
               agent: readString(testCase.agent) || readString(caseFile.agent) || "Unknown",
               priority: readString(testCase.priority) || "Unprioritized",
             };

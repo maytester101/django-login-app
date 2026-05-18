@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const REPORT_FILE_PATTERN =
-  /^C-(API|UI)-(local|production)-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/;
+  /^(?:C-(API|UI)|mixed)-(local|production)-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/;
 
 function isLocalRequest(request: NextRequest): boolean {
   if (process.env.VERCEL) {

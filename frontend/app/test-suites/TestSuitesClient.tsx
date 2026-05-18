@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type AgentName = "C-API" | "C-UI";
@@ -142,23 +143,28 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
 ];
 
-const AGENTS = [...new Set(RUNNABLE_TEST_CASES.map((testCase) => testCase.agent))];
-
-type RunResult = {
-  saved: boolean;
-};
+const TEST_RUN_STORAGE_KEY = "django-login-app:test-run";
+const TEST_RUNS_STORAGE_KEY = "django-login-app:test-runs";
 
 type TestSetTree = {
   fileName: string;
   folderName: string;
   sourcePlans: string[];
   cases: Array<{
+    id: string;
     fileName: string;
     label: string;
     agent: string;
     priority: string;
-    id?: string;
   }>;
+};
+
+type SavedTestRun = {
+  id: string;
+  createdAt: string;
+  name: string;
+  target: TargetEnvironment;
+  cases: TestSetTree["cases"];
 };
 
 const BUILT_IN_TEST_SET_TREE: TestSetTree[] = [
@@ -177,21 +183,15 @@ const BUILT_IN_TEST_SET_TREE: TestSetTree[] = [
 ];
 
 export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSetTree[] }) {
+  const router = useRouter();
   const [visibleTarget, setVisibleTarget] = useState<TargetEnvironment | null>(null);
-  const [runningAgent, setRunningAgent] = useState<{
-    agent: AgentName;
-    target: TargetEnvironment;
-  } | null>(null);
   const [selectedRunnableTestCases, setSelectedRunnableTestCases] = useState<
     Record<TargetEnvironment, string[]>
   >({
     local: [],
     production: [],
   });
-  const [agentStatus, setAgentStatus] = useState<Record<TargetEnvironment, string>>({
-    local: "",
-    production: "",
-  });
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     const hostname = window.location.hostname;
@@ -216,167 +216,123 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
     );
   }
 
-  function setStatus(target: TargetEnvironment, status: string) {
-    setAgentStatus((current) => ({ ...current, [target]: status }));
-  }
-
-  async function runAgent(
-    agent: AgentName,
-    target: TargetEnvironment,
-    testCases: string[],
-  ): Promise<RunResult> {
-    setRunningAgent({ agent, target });
-    setStatus(target, `Running ${agent} on ${target}...`);
-
-    try {
-      const response = await fetch("/api/agents/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent, target, testCases }),
-      });
-      const data = (await response.json()) as {
-        completed?: boolean;
-        detail?: string;
-        reportUrl?: string;
-      };
-      if (data.reportUrl || data.completed) {
-        return { saved: true };
-      }
-      setStatus(target, data.detail || `${agent} completed, but no report was generated.`);
-      return { saved: false };
-    } catch {
-      setStatus(target, `Could not start ${agent}.`);
-      return { saved: false };
-    } finally {
-      setRunningAgent(null);
+  function addSelectedToTestRun(target: TargetEnvironment, availableCases: TestSetTree["cases"]) {
+    const selected = selectedRunnableTestCases[target];
+    const cases = availableCases.filter((testCase) => selected.includes(testCase.id));
+    if (cases.length === 0) {
+      setMessage("Select at least one test case.");
+      return;
     }
-  }
-
-  async function runSelectedAgents(target: TargetEnvironment) {
-    const selectedTestCases = selectedRunnableTestCases[target];
-    if (selectedTestCases.length === 0) {
-      setStatus(target, "Select at least one test case.");
+    const name = window.prompt("Name this test run:");
+    if (!name?.trim()) {
+      setMessage("Test run was not created. Enter a name to create one.");
       return;
     }
 
-    let savedReports = 0;
-    const agents = AGENTS.filter((agent) =>
-      RUNNABLE_TEST_CASES.some(
-        (testCase) => testCase.agent === agent && selectedTestCases.includes(testCase.id),
-      ),
-    );
-    for (const agent of agents) {
-      const agentTestCases = RUNNABLE_TEST_CASES.filter(
-        (testCase) => testCase.agent === agent && selectedTestCases.includes(testCase.id),
-      ).map((testCase) => testCase.id);
-      const result = await runAgent(agent, target, agentTestCases);
-      if (result.saved) {
-        savedReports += 1;
-      } else {
-        return;
-      }
-    }
-
-    setStatus(
+    const testRun: SavedTestRun = {
+      id: `TestRun-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      name: name.trim(),
       target,
-      target === "local"
-        ? `${savedReports} local testing report${
-            savedReports === 1 ? "" : "s"
-          } saved for ${selectedTestCases.length} selected test case${
-            selectedTestCases.length === 1 ? "" : "s"
-          }. Open Testing reports to download reports.`
-        : `${savedReports} production test${
-            savedReports === 1 ? "" : "s"
-          } completed for ${selectedTestCases.length} selected test case${
-            selectedTestCases.length === 1 ? "" : "s"
-          }.`,
-    );
+      cases,
+    };
+    const rawTestRuns = window.localStorage.getItem(TEST_RUNS_STORAGE_KEY);
+    const savedTestRuns = rawTestRuns ? (JSON.parse(rawTestRuns) as SavedTestRun[]) : [];
+    window.localStorage.setItem(TEST_RUNS_STORAGE_KEY, JSON.stringify([testRun, ...savedTestRuns]));
+    window.localStorage.setItem(TEST_RUN_STORAGE_KEY, JSON.stringify(testRun));
+    setMessage(`Created test run "${name.trim()}" with ${cases.length} test case${cases.length === 1 ? "" : "s"}.`);
+    router.push("/test-runs");
   }
 
   function renderTestingCard(target: TargetEnvironment) {
     const selected = selectedRunnableTestCases[target];
-    const isRunningTarget = runningAgent?.target === target;
     const visibleTestSets =
       target === "local" ? [...BUILT_IN_TEST_SET_TREE, ...testSetTree] : BUILT_IN_TEST_SET_TREE;
+    const visibleCases = visibleTestSets.flatMap((testSet) => testSet.cases);
+    const apiTestSets = visibleTestSets.filter((testSet) =>
+      testSet.cases.some((testCase) => testCase.agent === "C-API"),
+    );
+    const uiTestSets = visibleTestSets.filter((testSet) =>
+      testSet.cases.some((testCase) => testCase.agent === "C-UI"),
+    );
 
-    return (
-      <section className="card testing-card" aria-labelledby={`testing-${target}-title`}>
-        <h2 id={`testing-${target}-title`}>Test Runs</h2>
-        <p className="subtitle">
-          Select test cases and click Run to test on {target}.
-        </p>
-
-        <section className="test-set-tree" aria-labelledby="test-set-tree-title">
-          <h3 id="test-set-tree-title">Test sets</h3>
-          {visibleTestSets.length > 0 ? (
-              <ul className="test-set-tree-list">
-                {visibleTestSets.map((testSet) => (
-                  <li className="test-set-tree-item" key={testSet.fileName}>
-                    <details>
-                      <summary>
-                        <span>{testSet.folderName}</span>
-                        <small>
-                          {testSet.cases.length} test case
-                          {testSet.cases.length === 1 ? "" : "s"}
-                        </small>
-                      </summary>
-                      <div className="test-set-tree-meta">
-                        <span>{testSet.fileName}</span>
-                        {testSet.sourcePlans.length > 0 ? (
-                          <span>Source: {testSet.sourcePlans.join(", ")}</span>
-                        ) : null}
-                      </div>
-                      {testSet.cases.length > 0 ? (
-                        <ul className="test-set-case-list">
-                          {testSet.cases.map((testCase) => (
-                            <li className="test-set-case-item" key={testCase.fileName}>
-                              {testCase.id ? (
-                                <label className="testing-agent-toggle test-set-case-toggle">
-                                  <input
-                                    type="checkbox"
-                                    checked={selected.includes(testCase.id)}
-                                    onChange={() =>
-                                      toggleRunnableTestCase(target, testCase.id as string)
-                                    }
-                                    disabled={runningAgent !== null}
-                                  />
-                                  <span>{testCase.label}</span>
-                                </label>
-                              ) : (
-                                <span>{testCase.label}</span>
-                              )}
-                              <small>
-                                {testCase.agent} | {testCase.priority} | {testCase.fileName}
-                              </small>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="test-set-tree-empty">
-                          No separate test case files saved for this test set yet.
-                        </p>
-                      )}
-                    </details>
+    function renderTestSet(testSet: TestSetTree) {
+      return (
+        <li className="test-set-tree-item" key={testSet.fileName}>
+          <details>
+            <summary>
+              <span>{testSet.folderName}</span>
+              <small>
+                {testSet.cases.length} test case
+                {testSet.cases.length === 1 ? "" : "s"}
+              </small>
+            </summary>
+            <div className="test-set-tree-meta">
+              <span>{testSet.fileName}</span>
+              {testSet.sourcePlans.length > 0 ? (
+                <span>Source: {testSet.sourcePlans.join(", ")}</span>
+              ) : null}
+            </div>
+            {testSet.cases.length > 0 ? (
+              <ul className="test-set-case-list">
+                {testSet.cases.map((testCase) => (
+                  <li className="test-set-case-item" key={testCase.fileName}>
+                    <label className="testing-agent-toggle test-set-case-toggle">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(testCase.id)}
+                        onChange={() => toggleRunnableTestCase(target, testCase.id)}
+                      />
+                      <span>{testCase.label}</span>
+                    </label>
+                    <small>
+                      {testCase.agent} | {testCase.priority} | {testCase.fileName}
+                    </small>
                   </li>
                 ))}
               </ul>
-          ) : (
+            ) : (
               <p className="test-set-tree-empty">
-                No generated test sets found yet. Convert a test plan to create one.
+                No separate test case files saved for this test set yet.
               </p>
+            )}
+          </details>
+        </li>
+      );
+    }
+
+    function renderSuite(title: string, testSets: TestSetTree[]) {
+      return (
+        <section className="test-suite-group" aria-labelledby={`${target}-${title}`}>
+          <h4 id={`${target}-${title}`}>{title}</h4>
+          {testSets.length > 0 ? (
+            <ul className="test-set-tree-list">{testSets.map(renderTestSet)}</ul>
+          ) : (
+            <p className="test-set-tree-empty">No test sets found for this suite.</p>
           )}
+        </section>
+      );
+    }
+
+    return (
+      <section className="card testing-card" aria-labelledby={`testing-${target}-title`}>
+        <h2 id={`testing-${target}-title`}>Test Suites</h2>
+
+        <section className="test-set-tree" aria-label="Test suites">
+          {renderSuite("API Suite", apiTestSets)}
+          {renderSuite("UI Suite", uiTestSets)}
         </section>
         <button
           className="btn-primary testing-run-button"
           type="button"
-          onClick={() => runSelectedAgents(target)}
-          disabled={runningAgent !== null || selected.length === 0}
+          onClick={() => addSelectedToTestRun(target, visibleCases)}
+          disabled={selected.length === 0}
         >
-          {isRunningTarget && runningAgent ? `Running ${runningAgent.agent}...` : "Run"}
+          Create New Test Run
         </button>
-        {agentStatus[target] ? (
+        {message ? (
           <p className="agent-run-status" aria-live="polite">
-            {agentStatus[target]}
+            {message}
           </p>
         ) : null}
       </section>

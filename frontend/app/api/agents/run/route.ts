@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ALLOWED_AGENTS = new Set(["C-API", "C-UI"]);
+const ALLOWED_AGENTS = new Set(["C-API", "C-UI", "mixed"]);
 const ALLOWED_TARGETS = new Set(["local", "production"]);
 const TEST_CASES_BY_AGENT: Record<string, string[]> = {
   "C-API": [
@@ -48,6 +48,11 @@ const DEFAULT_AGENT_CONFIGS: Record<string, AgentConfig> = {
     name: "C-UI",
     model: "gpt-oss:20b",
     role: "ui-tester",
+  },
+  mixed: {
+    name: "mixed",
+    model: "mixed",
+    role: "test-runner",
   },
 };
 
@@ -250,7 +255,7 @@ function parseJson(text: string): JsonValue {
 }
 
 function testStatusFromOutput(output: string): "PASS" | "FAIL" {
-  return output.includes("Result: PASS") ? "PASS" : "FAIL";
+  return output.includes("Result: FAIL") || !output.includes("Result: PASS") ? "FAIL" : "PASS";
 }
 
 async function saveProductionRunReport(
@@ -580,7 +585,7 @@ async function runUiTests(
     ["ui-page-sign-in", "/", "Sign in"],
     ["ui-page-register", "/register", "Create account"],
     ["ui-page-testing-dashboard", "/testing-dashboard", "Testing Dashboard"],
-    ["ui-page-test-suites", "/test-suites", "Test Runs"],
+    ["ui-page-test-suites", "/test-suites", "Test Suites"],
     ["ui-page-testing-reports", "/testing-reports", "Testing reports"],
     ["ui-page-test-plans", "/test-plans", "Create Test Plans"],
   ] as const) {
@@ -682,7 +687,7 @@ async function runUiTests(
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as
-    | { agent?: string; target?: string; testCases?: string[] }
+    | { agent?: string; target?: string; testCases?: string[]; testRunName?: string }
     | null;
   const agent = body?.agent;
   if (!agent || !ALLOWED_AGENTS.has(agent)) {
@@ -711,12 +716,13 @@ export async function POST(request: NextRequest) {
   const requestedTestCases = Array.isArray(body?.testCases)
     ? body.testCases.filter((testCase): testCase is string => typeof testCase === "string")
     : [];
-  const allowedTestCases = TEST_CASES_BY_AGENT[agent] || [];
+  const allowedTestCases =
+    agent === "mixed" ? Object.values(TEST_CASES_BY_AGENT).flat() : TEST_CASES_BY_AGENT[agent] || [];
   const selectedTestCases =
     requestedTestCases.length > 0
       ? new Set(requestedTestCases.filter((testCase) => allowedTestCases.includes(testCase)))
       : null;
-  if (requestedTestCases.length > 0 && selectedTestCases?.size === 0) {
+  if (agent !== "mixed" && requestedTestCases.length > 0 && selectedTestCases?.size === 0) {
     return NextResponse.json(
       { detail: "Select at least one runnable test case for this agent." },
       { status: 400 },
@@ -724,10 +730,56 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const output =
-      agent === "C-API"
-        ? await runApiTests(config, targets, targetEnvironment, selectedTestCases)
-        : await runUiTests(config, targets, targetEnvironment, selectedTestCases);
+    let output = "";
+    if (agent === "mixed") {
+      const apiTestCases = new Set(
+        requestedTestCases.filter((testCase) => TEST_CASES_BY_AGENT["C-API"].includes(testCase)),
+      );
+      const uiTestCases = new Set(
+        requestedTestCases.filter((testCase) => TEST_CASES_BY_AGENT["C-UI"].includes(testCase)),
+      );
+      const skippedTestCases = requestedTestCases.filter(
+        (testCase) => !allowedTestCases.includes(testCase),
+      );
+      const outputs = [
+        `${body?.testRunName || "Test run"} combined report`,
+        `Target: ${targetEnvironment}`,
+      ];
+      if (apiTestCases.size > 0) {
+        outputs.push(
+          await runApiTests(
+            await loadAgentConfig(repoRoot, "C-API"),
+            targets,
+            targetEnvironment,
+            apiTestCases,
+          ),
+        );
+      }
+      if (uiTestCases.size > 0) {
+        outputs.push(
+          await runUiTests(
+            await loadAgentConfig(repoRoot, "C-UI"),
+            targets,
+            targetEnvironment,
+            uiTestCases,
+          ),
+        );
+      }
+      if (skippedTestCases.length > 0) {
+        outputs.push(
+          [
+            "Skipped non-runnable generated test cases:",
+            ...skippedTestCases.map((testCase) => `SKIP | ${testCase}`),
+          ].join("\n"),
+        );
+      }
+      output = trimOutput(outputs.join("\n\n"));
+    } else {
+      output =
+        agent === "C-API"
+          ? await runApiTests(config, targets, targetEnvironment, selectedTestCases)
+          : await runUiTests(config, targets, targetEnvironment, selectedTestCases);
+    }
     if (!localRequest) {
       const report = await saveProductionRunReport(
         targets.apiBase,
