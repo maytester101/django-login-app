@@ -143,7 +143,6 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   },
 ];
 
-const TEST_RUN_STORAGE_KEY = "django-login-app:test-run";
 const TEST_RUNS_STORAGE_KEY = "django-login-app:test-runs";
 
 type TestSetTree = {
@@ -236,10 +235,17 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
       target,
       cases,
     };
-    const rawTestRuns = window.localStorage.getItem(TEST_RUNS_STORAGE_KEY);
-    const savedTestRuns = rawTestRuns ? (JSON.parse(rawTestRuns) as SavedTestRun[]) : [];
+    let savedTestRuns: SavedTestRun[] = [];
+    try {
+      const rawTestRuns = window.localStorage.getItem(TEST_RUNS_STORAGE_KEY);
+      savedTestRuns = rawTestRuns ? (JSON.parse(rawTestRuns) as SavedTestRun[]) : [];
+      if (!Array.isArray(savedTestRuns)) {
+        savedTestRuns = [];
+      }
+    } catch {
+      savedTestRuns = [];
+    }
     window.localStorage.setItem(TEST_RUNS_STORAGE_KEY, JSON.stringify([testRun, ...savedTestRuns]));
-    window.localStorage.setItem(TEST_RUN_STORAGE_KEY, JSON.stringify(testRun));
     setMessage(`Created test run "${name.trim()}" with ${cases.length} test case${cases.length === 1 ? "" : "s"}.`);
     router.push("/test-runs");
   }

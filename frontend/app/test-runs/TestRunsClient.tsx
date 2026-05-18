@@ -20,7 +20,6 @@ type SavedTestRun = {
   cases: TestRunCase[];
 };
 
-const TEST_RUN_STORAGE_KEY = "django-login-app:test-run";
 const TEST_RUNS_STORAGE_KEY = "django-login-app:test-runs";
 
 export default function TestRunsClient() {
@@ -31,7 +30,6 @@ export default function TestRunsClient() {
 
   useEffect(() => {
     const rawTestRuns = window.localStorage.getItem(TEST_RUNS_STORAGE_KEY);
-    const rawLegacyTestRun = window.localStorage.getItem(TEST_RUN_STORAGE_KEY);
     const loadedRuns: SavedTestRun[] = [];
 
     if (rawTestRuns) {
@@ -42,21 +40,6 @@ export default function TestRunsClient() {
         }
       } catch {
         setStatus("Could not load saved test runs.");
-      }
-    }
-
-    if (loadedRuns.length === 0 && rawLegacyTestRun) {
-      try {
-        const parsed = JSON.parse(rawLegacyTestRun) as SavedTestRun;
-        if (Array.isArray(parsed.cases)) {
-          loadedRuns.push({
-            ...parsed,
-            id: parsed.id || `TestRun-${Date.now()}`,
-            name: parsed.name || "Untitled Test Run",
-          });
-        }
-      } catch {
-        setStatus("Could not load the saved test run.");
       }
     }
 
