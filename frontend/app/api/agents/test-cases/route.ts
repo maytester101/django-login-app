@@ -2,13 +2,13 @@ import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/pro
 import { relative, resolve } from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
+import { getLocalModels } from "../../../../lib/app-config";
 import { logEvent } from "../../../../lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ALLOWED_AGENTS = new Set(["C-API", "C-UI"]);
-const LOCAL_MODEL_OPTIONS = new Set(["qwen2.5:14b", "gpt-oss:20b"]);
 const MAX_PARALLEL_TEST_CASE_JOBS = 2;
 const MAX_QUEUED_TEST_CASE_JOBS = 6;
 const TEST_CASE_JOBS_FILE = ".test-case-jobs.json";
@@ -218,7 +218,8 @@ async function readJobs(repoRoot: string): Promise<TestCaseJob[]> {
       (job) =>
         typeof job.id === "string" &&
         ALLOWED_AGENTS.has(job.agent) &&
-        LOCAL_MODEL_OPTIONS.has(job.model) &&
+        typeof job.model === "string" &&
+        job.model.length > 0 &&
         ["queued", "running", "completed", "failed"].includes(job.status),
     );
   } catch {
@@ -360,8 +361,16 @@ export async function POST(request: NextRequest) {
   if (!agent || !ALLOWED_AGENTS.has(agent)) {
     return NextResponse.json({ detail: "Unknown testing agent." }, { status: 400 });
   }
-  if (!model || !LOCAL_MODEL_OPTIONS.has(model)) {
-    return NextResponse.json({ detail: "Unknown local AI model." }, { status: 400 });
+  const allowedLocalModels = await getLocalModels();
+  if (!model || !allowedLocalModels.includes(model)) {
+    return NextResponse.json(
+      {
+        detail: `Unknown local AI model. Configure allowed models in config.json (current: ${allowedLocalModels.join(
+          ", ",
+        )}).`,
+      },
+      { status: 400 },
+    );
   }
 
   const repoRoot = resolve(process.cwd(), "..");

@@ -132,12 +132,17 @@ class TestSession {
     body?: Record<string, unknown>,
     options: { csrf?: boolean; extraHeaders?: Record<string, string> } = {},
   ): Promise<ResponseData> {
+    const upperMethod = method.toUpperCase();
+    const methodAllowsBody = upperMethod !== "GET" && upperMethod !== "HEAD";
+    const hasBody =
+      methodAllowsBody && body !== undefined && body !== null && Object.keys(body).length > 0;
+
     const headers = new Headers({
       Accept: "application/json",
       Origin: this.origin,
       ...options.extraHeaders,
     });
-    if (body !== undefined) {
+    if (hasBody) {
       headers.set("Content-Type", "application/json");
     }
     if (options.csrf && this.csrfToken) {
@@ -149,9 +154,9 @@ class TestSession {
     }
 
     const response = await fetch(`${this.baseUrl}${path}`, {
-      method,
+      method: upperMethod,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: hasBody ? JSON.stringify(body) : undefined,
       cache: "no-store",
       redirect: "manual",
     });
@@ -383,7 +388,7 @@ function inferGeneratedPagePath(testCase: { id: string; label: string; expected:
 function inferExpectedText(path: string, fallback: string): string {
   if (path === "/") return "Sign in";
   if (path === "/register") return "Create account";
-  if (path === "/testing-dashboard") return "Testing Dashboard";
+  if (path === "/testing-dashboard") return "Test Analytics";
   if (path === "/testing-reports") return "Testing reports";
   if (path === "/test-plans") return "Create Test Plans";
   if (path === "/test-suites") return "Test Suites";
@@ -715,7 +720,7 @@ async function runUiTests(
   for (const [id, path, expectedText] of [
     ["ui-page-sign-in", "/", "Sign in"],
     ["ui-page-register", "/register", "Create account"],
-    ["ui-page-testing-dashboard", "/testing-dashboard", "Testing Dashboard"],
+    ["ui-page-testing-dashboard", "/testing-dashboard", "Test Analytics"],
     ["ui-page-test-suites", "/test-suites", "Test Suites"],
     ["ui-page-testing-reports", "/testing-reports", "Testing reports"],
     ["ui-page-test-plans", "/test-plans", "Create Test Plans"],

@@ -1,0 +1,11 @@
+{
+  "localModels": [
+    "qwen2.5:14b",
+    "gpt-oss:20b",
+    "mistral:7b",
+    "qwen2.5:32b",
+    "gemma4:latest",
+    "llama3.1:8b",
+    "llama3.2:latest"
+  ]
+}

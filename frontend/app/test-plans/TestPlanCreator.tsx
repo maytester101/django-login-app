@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type AgentName = "C-API" | "C-UI";
 type TestPlanJobStatus = "queued" | "running" | "completed" | "failed";
@@ -32,19 +33,35 @@ type ConversionStatus = {
 };
 
 const AGENTS: AgentName[] = ["C-API", "C-UI"];
-const LOCAL_MODELS = ["qwen2.5:14b", "gpt-oss:20b"];
-const DEFAULT_LOCAL_MODELS: Record<AgentName, string> = {
-  "C-API": "qwen2.5:14b",
-  "C-UI": "gpt-oss:20b",
-};
+const FALLBACK_LOCAL_MODELS = ["qwen2.5:14b", "gpt-oss:20b"];
 const COMPLETED_JOB_VISIBLE_MS = 10000;
 const AUTO_CONVERT_JOB_STORAGE_KEY = "django-login-app:auto-convert-test-plan-job";
 const AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY =
   "django-login-app:auto-convert-test-set-conversion-job";
 
-export default function TestPlanCreator() {
+function defaultModelForAgent(agentName: AgentName, models: string[]): string {
+  if (models.length === 0) return FALLBACK_LOCAL_MODELS[0];
+  if (agentName === "C-UI") {
+    const ui = models.find((entry) => entry.toLowerCase().includes("gpt"));
+    if (ui) return ui;
+  }
+  if (agentName === "C-API") {
+    const api = models.find((entry) => entry.toLowerCase().includes("qwen"));
+    if (api) return api;
+  }
+  return models[0];
+}
+
+type TestPlanCreatorProps = {
+  localModels?: string[];
+};
+
+export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = {}) {
+  const router = useRouter();
+  const availableModels =
+    localModels && localModels.length > 0 ? localModels : FALLBACK_LOCAL_MODELS;
   const [agent, setAgent] = useState<AgentName>("C-API");
-  const [model, setModel] = useState(DEFAULT_LOCAL_MODELS["C-API"]);
+  const [model, setModel] = useState(defaultModelForAgent("C-API", availableModels));
   const [jobs, setJobs] = useState<TestPlanJob[]>([]);
   const [autoConvertJobId, setAutoConvertJobId] = useState("");
   const [autoConvertConversionJobId, setAutoConvertConversionJobId] = useState("");
@@ -53,10 +70,11 @@ export default function TestPlanCreator() {
     id: string;
     message: string;
   } | null>(null);
+  const seenCompletedJobIdsRef = useRef<Set<string>>(new Set());
 
   function selectAgent(nextAgent: AgentName) {
     setAgent(nextAgent);
-    setModel(DEFAULT_LOCAL_MODELS[nextAgent]);
+    setModel(defaultModelForAgent(nextAgent, availableModels));
   }
 
   const refreshJobs = useCallback(async (): Promise<TestPlanJob[]> => {
@@ -66,14 +84,28 @@ export default function TestPlanCreator() {
         jobs?: TestPlanJob[];
       };
       if (response.ok && Array.isArray(data.jobs)) {
+        let sawNewCompletion = false;
+        for (const job of data.jobs) {
+          if (
+            job.status === "completed" &&
+            job.fileName &&
+            !seenCompletedJobIdsRef.current.has(job.id)
+          ) {
+            seenCompletedJobIdsRef.current.add(job.id);
+            sawNewCompletion = true;
+          }
+        }
         setJobs(data.jobs);
+        if (sawNewCompletion) {
+          router.refresh();
+        }
         return data.jobs;
       }
     } catch {
       // Keep the last known jobs visible if polling fails.
     }
     return [];
-  }, []);
+  }, [router]);
 
   async function enqueueTestPlan(): Promise<TestPlanJob | null> {
     try {
@@ -355,7 +387,7 @@ export default function TestPlanCreator() {
       <label className="testing-model-select testing-field">
         <span>Local AI model</span>
         <select value={model} onChange={(event) => setModel(event.target.value)}>
-          {LOCAL_MODELS.map((item) => (
+          {availableModels.map((item) => (
             <option key={item} value={item}>
               {item}
             </option>

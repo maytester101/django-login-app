@@ -125,7 +125,7 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
     id: "ui-page-testing-dashboard",
     runnableId: "ui-page-testing-dashboard",
     agent: "C-UI",
-    label: "UI Testing Dashboard renders",
+    label: "UI Test Analytics renders",
     priority: "Low",
     fileName: "03-ui-page-testing-dashboard.json",
   },
@@ -262,6 +262,15 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
         : "production",
     );
   }, []);
+
+  useEffect(() => {
+    function handleConversionCompleted() {
+      router.refresh();
+    }
+    window.addEventListener("test-set-conversion-completed", handleConversionCompleted);
+    return () =>
+      window.removeEventListener("test-set-conversion-completed", handleConversionCompleted);
+  }, [router]);
 
   function toggleRunnableTestCase(target: TargetEnvironment, testCaseId: string) {
     setSelectedRunnableTestCases((current) =>

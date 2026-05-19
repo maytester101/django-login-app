@@ -1,5 +1,8 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
+
+import { getLocalModels } from "../../lib/app-config";
+import { syncOllamaModels } from "../../lib/ollama-sync";
 import TestPlanCreator from "./TestPlanCreator";
 import TestPlanTable from "./TestPlanTable";
 
@@ -113,7 +116,8 @@ async function loadTestPlans(): Promise<TestPlanFile[]> {
 }
 
 export default async function TestPlansPage() {
-  const testPlans = await loadTestPlans();
+  await syncOllamaModels();
+  const [testPlans, localModels] = await Promise.all([loadTestPlans(), getLocalModels()]);
 
   return (
     <div className="findings-page">
@@ -128,7 +132,7 @@ export default async function TestPlansPage() {
       </header>
 
       <main className="findings-main">
-        <TestPlanCreator />
+        <TestPlanCreator localModels={localModels} />
 
         <section className="findings-section">
           <TestPlanTable initialTestPlans={testPlans} />

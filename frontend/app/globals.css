@@ -99,6 +99,25 @@ a {
   color: var(--text);
 }
 
+.app-side-nav-link-wrap {
+  display: block;
+}
+
+.app-side-nav-divider {
+  margin: 0.55rem 0.1rem 0.2rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.app-side-nav-section-title {
+  margin: 2.7rem 0 0.25rem 0.1rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
 .app-shell-content {
   min-width: 0;
 }
@@ -1309,6 +1328,83 @@ tr:last-child td {
   font-size: 13px;
   line-height: 1.55;
   white-space: pre-wrap;
+}
+
+.configurations-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+
+.configurations-secondary {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.configurations-secondary:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.configurations-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.configurations-status {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.configurations-status-saved {
+  color: #2e7d32;
+}
+
+.configurations-status-error {
+  color: #b1413a;
+}
+
+.configurations-editor {
+  width: 100%;
+  min-height: 360px;
+  padding: 1rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.configurations-help {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.configurations-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.configurations-help ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.configurations-help code {
+  background: var(--bg);
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  font-size: 0.85em;
 }
 
 .test-plan-table-wrap {

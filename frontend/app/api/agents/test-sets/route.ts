@@ -2,12 +2,12 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
+import { getLocalModels } from "../../../../lib/app-config";
 import { logEvent } from "../../../../lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const LOCAL_MODEL_OPTIONS = new Set(["qwen2.5:14b", "gpt-oss:20b"]);
 const TEST_PLAN_FILE_PATTERN =
   /^(?:TestPlan-\d+|(?:TestPlan-|Suite-)?(?:C-(API|UI)-)?local-[a-zA-Z0-9_-]+-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2})\.md$/;
 
@@ -94,8 +94,12 @@ function inferAgentFromFileName(fileName: string): string {
   return match ? `C-${match[1]}` : "C-API";
 }
 
-function normalizeModel(model: string): string {
-  return LOCAL_MODEL_OPTIONS.has(model) ? model : "qwen2.5:14b";
+async function normalizeModel(model: string): Promise<string> {
+  const allowed = await getLocalModels();
+  if (allowed.includes(model)) {
+    return model;
+  }
+  return allowed[0] || "qwen2.5:14b";
 }
 
 function sanitizeFilePart(value: string): string {
@@ -207,6 +211,53 @@ function buildTestSetPrompt(sourcePlan: string, planContent: string): string {
   ].join("\n");
 }
 
+function tryRepairTruncatedCasesJson(text: string): JsonValue | null {
+  if (!text || !text.includes('"cases"')) return null;
+  const casesIdx = text.indexOf('"cases"');
+  const arrayOpen = text.indexOf("[", casesIdx);
+  if (arrayOpen < 0) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  const balancedEnds: number[] = [];
+  for (let i = arrayOpen + 1; i < text.length; i += 1) {
+    const ch = text[i];
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (ch === "\\") {
+      escape = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        balancedEnds.push(i + 1);
+      }
+    } else if (ch === "]" && depth === 0) {
+      // The array already closed cleanly; the JSON should have parsed already.
+      return null;
+    }
+  }
+  if (balancedEnds.length === 0) return null;
+  const lastEnd = balancedEnds[balancedEnds.length - 1];
+  const repaired = `${text.slice(0, lastEnd)}]}`;
+  try {
+    return JSON.parse(repaired) as JsonValue;
+  } catch {
+    return null;
+  }
+}
+
 async function deriveTestCasesFromPlan(
   sourcePlan: string,
   planContent: string,
@@ -228,7 +279,7 @@ async function deriveTestCasesFromPlan(
         format: "json",
         options: {
           temperature: 0.1,
-          num_predict: 1200,
+          num_predict: 3000,
         },
       }),
       signal: controller.signal,
@@ -244,7 +295,11 @@ async function deriveTestCasesFromPlan(
     if (!isObject(data) || typeof data.response !== "string") {
       throw new Error("Ollama did not return a test set.");
     }
-    const derived = parseJson(data.response.trim());
+    const rawResponse = data.response.trim();
+    let derived = parseJson(rawResponse);
+    if (derived === null) {
+      derived = tryRepairTruncatedCasesJson(rawResponse);
+    }
     const cases = extractDerivedCases(derived);
     if (!cases) {
       throw new Error("Ollama returned an invalid test set shape.");
@@ -362,7 +417,7 @@ async function runConversionJob(job: ConversionJob) {
       const planContent = await readFile(planPath, "utf8");
       const agent = readMarkdownField(planContent, "Agent") || inferAgentFromFileName(fileName);
       const environment = readMarkdownField(planContent, "Environment") || "local";
-      const model = normalizeModel(readMarkdownField(planContent, "Model"));
+      const model = await normalizeModel(readMarkdownField(planContent, "Model"));
       const cases = await deriveTestCasesFromPlan(fileName, planContent, model);
       const derivedPlan = {
         sourcePlan: fileName,

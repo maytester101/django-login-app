@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 type TestPlanFile = {
@@ -44,11 +45,16 @@ function formatFileSize(size: number): string {
 }
 
 export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: TestPlanFile[] }) {
+  const router = useRouter();
   const [testPlans, setTestPlans] = useState(initialTestPlans);
   const [pendingAction, setPendingAction] = useState<ActionState>(null);
   const [selectedFileNames, setSelectedFileNames] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [conversionStatus, setConversionStatus] = useState<ConversionStatus | null>(null);
+
+  useEffect(() => {
+    setTestPlans(initialTestPlans);
+  }, [initialTestPlans]);
 
   const conversionIsRunning =
     conversionStatus?.status === "queued" || conversionStatus?.status === "running";
@@ -103,24 +109,28 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
       window.removeEventListener("test-set-conversion-job-created", handleConversionJobCreated);
   }, []);
 
-  const updateConvertedTestPlans = useCallback((data: ConversionStatus) => {
-    const testSetsByPlan = new Map(
-      (data.testSets || []).map((testSet) => [testSet.sourcePlan, testSet.fileName]),
-    );
-    setTestPlans((current) =>
-      current.map((testPlan) =>
-        testSetsByPlan.has(testPlan.fileName)
-          ? {
-              ...testPlan,
-              testSetFileName: testSetsByPlan.get(testPlan.fileName) || testPlan.testSetFileName,
-            }
-          : testPlan,
-      ),
-    );
-    setSelectedFileNames((current) =>
-      current.filter((fileName) => !testSetsByPlan.has(fileName)),
-    );
-  }, []);
+  const updateConvertedTestPlans = useCallback(
+    (data: ConversionStatus) => {
+      const testSetsByPlan = new Map(
+        (data.testSets || []).map((testSet) => [testSet.sourcePlan, testSet.fileName]),
+      );
+      setTestPlans((current) =>
+        current.map((testPlan) =>
+          testSetsByPlan.has(testPlan.fileName)
+            ? {
+                ...testPlan,
+                testSetFileName: testSetsByPlan.get(testPlan.fileName) || testPlan.testSetFileName,
+              }
+            : testPlan,
+        ),
+      );
+      setSelectedFileNames((current) =>
+        current.filter((fileName) => !testSetsByPlan.has(fileName)),
+      );
+      router.refresh();
+    },
+    [router],
+  );
 
   useEffect(() => {
     function handleConversionCompleted(event: Event) {

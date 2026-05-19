@@ -420,7 +420,7 @@ export const TEST_CASE_BLUEPRINTS: Record<string, TestCaseBlueprint> = {
   "ui-page-testing-dashboard": uiPageBlueprint(
     "ui-page-testing-dashboard",
     "/testing-dashboard",
-    "Testing Dashboard",
+    "Test Analytics",
   ),
   "ui-page-test-suites": uiPageBlueprint("ui-page-test-suites", "/test-suites", "Test Suites"),
   "ui-page-testing-reports": uiPageBlueprint(

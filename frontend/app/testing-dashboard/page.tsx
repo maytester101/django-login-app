@@ -22,7 +22,7 @@ export default function TestingDashboardPage() {
     <div className="centered-page">
       <main className="home-stack">
         <section className="card testing-card" aria-labelledby="testing-dashboard-title">
-          <h2 id="testing-dashboard-title">Testing Dashboard</h2>
+          <h2 id="testing-dashboard-title">Test Analytics</h2>
           <p className="subtitle">
             {visibleTarget === "production"
               ? "Open production test runs and reports."
