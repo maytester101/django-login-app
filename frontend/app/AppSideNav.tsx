@@ -26,6 +26,7 @@ const NAV_SECTIONS: NavSection[] = [
     links: [
       { href: "/openclaw", label: "OpenClaw Runner" },
       { href: "/openclaw/reports", label: "OpenClaw Reports" },
+      { href: "/openclaw/docs", label: "Documentation" },
     ],
   },
 ];
