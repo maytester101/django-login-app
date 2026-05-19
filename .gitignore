@@ -23,3 +23,10 @@ testCases/*
 !testCases/.gitkeep
 testSets/*
 !testSets/.gitkeep
+qa/openclaw/runs/*
+!qa/openclaw/runs/.gitkeep
+qa/openclaw/logs/*
+!qa/openclaw/logs/.gitkeep
+qa/openclaw/test-sets/*
+!qa/openclaw/test-sets/.gitkeep
+qa/openclaw/config.local.json

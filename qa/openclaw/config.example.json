@@ -1,0 +1,18 @@
+{
+  "ollamaUrl": "http://127.0.0.1:11434",
+  "djangoUrl": "http://127.0.0.1:8000",
+  "nextUrl": "http://localhost:3002",
+  "usernamePrefix": "oc_",
+  "models": {
+    "manager": "qwen2.5:14b",
+    "api-tester": "qwen2.5:14b",
+    "security-tester": "qwen2.5:14b",
+    "ui-tester": "gpt-oss:20b",
+    "data-tester": "qwen2.5:14b",
+    "exploratory-tester": "mistral:7b"
+  },
+  "options": {
+    "temperature": 0.2,
+    "num_predict": 3000
+  }
+}
