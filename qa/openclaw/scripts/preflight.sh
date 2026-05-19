@@ -12,6 +12,7 @@ set +e  # we manage failures explicitly via fail/warn counters below
 oc_require_jq
 
 OLLAMA_URL="$(oc_ollama_url)"
+DJANGO_URL="$(oc_django_url)"
 NEXT_URL="$(oc_next_url)"
 
 fail=0
@@ -23,23 +24,23 @@ soft() { printf "  \033[33mwarn\033[0m %s\n" "$1"; warn=$((warn + 1)); }
 
 echo "openclaw: preflight"
 
-# ----- process check -------------------------------------------------------
-# pgrep returns 1 when no matches found; suppress so `set -e` is happy.
-django_count=$(pgrep -f "manage.py runserver" 2>/dev/null | wc -l | tr -d '[:space:]' || echo 0)
-next_count=$(pgrep -f "next start|next dev|next-server" 2>/dev/null | wc -l | tr -d '[:space:]' || echo 0)
-django_count=${django_count:-0}
-next_count=${next_count:-0}
-
-if [ "${django_count}" -ge 1 ]; then
-  pass "Django runserver process is alive (${django_count} match)"
+# ----- service check (port + HTTP-based; safe under any spawn context) -----
+# pgrep is unreliable when preflight is invoked from a sandboxed parent
+# (e.g. Next.js's child_process.spawn under the OpenClaw UI), so we probe
+# the live HTTP endpoints instead. doctor.sh has already done full checks;
+# preflight just confirms nothing changed since.
+django_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "${DJANGO_URL%/}/api/csrf/" 2>/dev/null || echo 000)
+if [ "${django_status}" = "200" ]; then
+  pass "Django reachable at ${DJANGO_URL%/}/api/csrf/ (HTTP ${django_status})"
 else
-  err "no Django runserver process running — start it first"
+  err "Django not reachable at ${DJANGO_URL%/}/api/csrf/ (HTTP ${django_status}) — start it first"
 fi
 
-if [ "${next_count}" -ge 1 ]; then
-  pass "Next.js process is alive (${next_count} match)"
+next_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "${NEXT_URL%/}/" 2>/dev/null || echo 000)
+if [ "${next_status}" = "200" ]; then
+  pass "Next.js reachable at ${NEXT_URL%/}/ (HTTP ${next_status})"
 else
-  err "no next start / next dev process running — start it first"
+  err "Next.js not reachable at ${NEXT_URL%/}/ (HTTP ${next_status}) — start it first"
 fi
 
 # ----- Testing Platform conversion / run in flight? -----------------------
