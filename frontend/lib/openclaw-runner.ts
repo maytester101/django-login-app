@@ -159,7 +159,10 @@ function specCommandFor(
     case "reset-fixtures":
       return { cmd: "bash", args: ["qa/openclaw/scripts/reset-fixtures.sh"] };
     case "draft-plan":
-      return { cmd: "python3", args: ["qa/openclaw/scripts/draft-plan.py", String(round)] };
+      return {
+        cmd: "python3",
+        args: ["qa/openclaw/scripts/draft-plan.py", "--round", String(round)],
+      };
     case "synthesize":
       return { cmd: "python3", args: ["qa/openclaw/scripts/synthesize.py"] };
     case "round-summary":
@@ -168,14 +171,13 @@ function specCommandFor(
       return { cmd: "bash", args: ["qa/openclaw/scripts/cleanup.sh"] };
     default: {
       if (phaseId.startsWith("specialist:")) {
-        if (!planFile) {
-          return { skip: true, reason: "No plan file yet; skipping specialist." };
-        }
         const role = phaseId.slice("specialist:".length);
-        return {
-          cmd: "python3",
-          args: ["qa/openclaw/scripts/run-specialist.py", role, planFile],
-        };
+        const args = ["qa/openclaw/scripts/run-specialist.py", role];
+        if (planFile) {
+          const testSetName = `PLAN-${paddedRound(round)}.json`;
+          args.push("--plan", `qa/openclaw/test-sets/${testSetName}`);
+        }
+        return { cmd: "python3", args };
       }
       return { skip: true, reason: `Unknown phase ${phaseId}` };
     }
