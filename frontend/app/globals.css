@@ -103,6 +103,10 @@ a {
   display: block;
 }
 
+.app-side-nav-section {
+  display: contents;
+}
+
 .app-side-nav-divider {
   margin: 0.55rem 0.1rem 0.2rem;
   border: 0;
@@ -1513,4 +1517,402 @@ tr:last-child td {
 .test-plan-action-danger:hover:not(:disabled) {
   border-color: var(--danger-border);
   color: var(--danger-text);
+}
+
+/* OpenClaw runner UI */
+
+.openclaw-runner {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.openclaw-runner-controls {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.openclaw-runner-controls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.openclaw-runner-round {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+}
+
+.openclaw-runner-round input {
+  width: 5rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg, #fff);
+  font-size: 0.95rem;
+}
+
+.openclaw-runner-phase-actions {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.openclaw-runner-phase-actions button {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.openclaw-runner-phase-actions button:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+.openclaw-runner-phases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.openclaw-runner-phase {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card-bg, #fff);
+}
+
+.openclaw-runner-phase.disabled {
+  opacity: 0.55;
+}
+
+.openclaw-runner-phase label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.openclaw-runner-phase-label {
+  font-weight: 500;
+}
+
+.openclaw-runner-phase-status {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.openclaw-runner-phase-status.status-running {
+  color: var(--info-text, #1e40af);
+}
+
+.openclaw-runner-phase-status.status-completed {
+  color: var(--success-text, #15803d);
+}
+
+.openclaw-runner-phase-status.status-failed {
+  color: var(--danger-text, #b91c1c);
+}
+
+.openclaw-runner-phase-status.status-skipped {
+  color: var(--muted);
+}
+
+.openclaw-runner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.openclaw-runner-start {
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--text);
+  color: var(--card-bg, #fff);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.openclaw-runner-start:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.openclaw-runner-cancel {
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--danger-border, #fca5a5);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--danger-text, #b91c1c);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.openclaw-runner-status-msg {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.openclaw-runner-active {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.openclaw-runner-active-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  font-size: 0.88rem;
+}
+
+.openclaw-runner-active-header code {
+  font-size: 0.85rem;
+}
+
+.openclaw-runner-error {
+  flex-basis: 100%;
+  color: var(--danger-text, #b91c1c);
+}
+
+.openclaw-runner-status-pill {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.openclaw-runner-status-pill.status-running {
+  border-color: var(--info-text, #1e40af);
+  color: var(--info-text, #1e40af);
+}
+
+.openclaw-runner-status-pill.status-completed {
+  border-color: var(--success-text, #15803d);
+  color: var(--success-text, #15803d);
+}
+
+.openclaw-runner-status-pill.status-failed {
+  border-color: var(--danger-text, #b91c1c);
+  color: var(--danger-text, #b91c1c);
+}
+
+.openclaw-runner-log-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.openclaw-runner-autoscroll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.openclaw-runner-log {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  height: 26rem;
+  overflow: auto;
+  background: #0f1115;
+  color: #e6edf3;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.openclaw-runner-history {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.openclaw-runner-history h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.openclaw-runner-history-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.openclaw-runner-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.openclaw-runner-history-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card-bg, #fff);
+}
+
+.openclaw-runner-history-id {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.83rem;
+  text-decoration: underline dotted;
+}
+
+.openclaw-runner-history-meta {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+
+/* OpenClaw reports UI */
+
+.openclaw-reports {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.openclaw-reports-section {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.openclaw-reports-section h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.openclaw-reports-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.openclaw-reports-error {
+  color: var(--danger-text, #b91c1c);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.openclaw-reports-split {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.openclaw-reports-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.openclaw-reports-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card-bg, #fff);
+  cursor: pointer;
+  text-align: left;
+}
+
+.openclaw-reports-item:hover {
+  border-color: var(--text);
+}
+
+.openclaw-reports-item.active {
+  border-color: var(--text);
+  background: var(--bg);
+}
+
+.openclaw-reports-meta {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.openclaw-reports-viewer {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  background: var(--card-bg, #fff);
+  min-height: 18rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.openclaw-reports-viewer-header {
+  font-size: 0.85rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.45rem;
+}
+
+.openclaw-reports-content {
+  margin: 0;
+  flex: 1;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 800px) {
+  .openclaw-reports-split {
+    grid-template-columns: 1fr;
+  }
 }
