@@ -6,9 +6,9 @@ import { usePathname } from "next/navigation";
 const NAV_LINKS = [
   { href: "/", label: "Sign in" },
   { href: "/testing-dashboard", label: "Testing Dashboard" },
+  { href: "/test-plans", label: "Create Test Plans & Test Cases" },
   { href: "/test-suites", label: "Test Suites" },
   { href: "/test-runs", label: "Test Runs" },
-  { href: "/test-plans", label: "Create Test Plans" },
   { href: "/testing-reports", label: "Testing reports" },
 ];
 

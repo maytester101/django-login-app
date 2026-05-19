@@ -15,8 +15,10 @@ frontend/node_modules/
 frontend/.next/
 frontend/.env*.local
 frontend/.vercel
-allReports/*
-!allReports/.gitkeep
+testRunReports/*
+!testRunReports/.gitkeep
+logs/*
+!logs/.gitkeep
 testCases/*
 !testCases/.gitkeep
 testSets/*

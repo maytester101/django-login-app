@@ -1,3 +1,6 @@
+import json
+import logging
+
 from django.contrib.auth import logout
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
@@ -10,6 +13,20 @@ from rest_framework.response import Response
 
 from . import services
 from .models import TestRunReport
+
+logger = logging.getLogger("signin_app")
+
+
+def _log_event(event: str, request, **fields) -> None:
+    payload = {
+        "event": event,
+        "method": request.method,
+        "path": request.path,
+        "ip": request.META.get("REMOTE_ADDR", ""),
+        "ua": request.META.get("HTTP_USER_AGENT", "")[:200],
+    }
+    payload.update({k: v for k, v in fields.items() if v is not None})
+    logger.info(json.dumps(payload, default=str))
 
 
 @api_view(["GET"])
@@ -32,10 +49,17 @@ def login_api(request):
     password = request.data.get("password") or ""
     user = services.authenticate_user(request, username, password)
     if user is None:
+        _log_event(
+            "login_failure",
+            request,
+            username=username,
+            reason="invalid_credentials",
+        )
         return Response(
             {"detail": "Invalid username or password."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    _log_event("login_success", request, username=user.username)
     return Response({"username": user.username})
 
 
@@ -47,17 +71,26 @@ def register_api(request):
     try:
         user = services.register_user(request, username, password)
     except ValidationError as exc:
+        _log_event(
+            "register_failure",
+            request,
+            username=username,
+            reason=" ".join(exc.messages),
+        )
         return Response(
             {"detail": " ".join(exc.messages)},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    _log_event("register_success", request, username=user.username)
     return Response({"username": user.username}, status=status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout_api(request):
+    username = getattr(request.user, "username", "")
     logout(request)
+    _log_event("logout", request, username=username)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

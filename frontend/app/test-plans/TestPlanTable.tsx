@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type TestPlanFile = {
   fileName: string;
@@ -12,7 +12,29 @@ type TestPlanFile = {
   size: number;
 };
 
-type ActionState = "archive" | "delete" | "create-test-set" | null;
+type ActionState = "archive" | "delete" | null;
+
+type ConversionStatus = {
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  files: string[];
+  totalFiles: number;
+  completedFiles: number;
+  currentFile: string;
+  message: string;
+  detail?: string;
+  fileName?: string;
+  path?: string;
+  testSets?: Array<{
+    sourcePlan: string;
+    fileName: string;
+    path: string;
+    caseFolder?: string;
+    caseFiles?: string[];
+  }>;
+};
+
+const CONVERSION_JOB_STORAGE_KEY = "django-login-app:test-set-conversion-job";
 
 function formatFileSize(size: number): string {
   if (size < 1024) {
@@ -26,14 +48,146 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
   const [pendingAction, setPendingAction] = useState<ActionState>(null);
   const [selectedFileNames, setSelectedFileNames] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [conversionStatus, setConversionStatus] = useState<ConversionStatus | null>(null);
+
+  const conversionIsRunning =
+    conversionStatus?.status === "queued" || conversionStatus?.status === "running";
+  const actionIsDisabled = pendingAction !== null || conversionIsRunning;
 
   useEffect(() => {
-    if (!message) {
+    if (!message || conversionIsRunning) {
       return;
     }
     const timeout = window.setTimeout(() => setMessage(""), 10000);
     return () => window.clearTimeout(timeout);
-  }, [message]);
+  }, [conversionIsRunning, message]);
+
+  useEffect(() => {
+    const storedJobId = window.localStorage.getItem(CONVERSION_JOB_STORAGE_KEY);
+    if (!storedJobId) {
+      return;
+    }
+    setConversionStatus({
+      jobId: storedJobId,
+      status: "queued",
+      files: [],
+      totalFiles: 0,
+      completedFiles: 0,
+      currentFile: "",
+      message: "Checking conversion status...",
+    });
+  }, []);
+
+  useEffect(() => {
+    function handleConversionJobCreated(event: Event) {
+      const jobId =
+        event instanceof CustomEvent && typeof event.detail?.jobId === "string"
+          ? event.detail.jobId
+          : window.localStorage.getItem(CONVERSION_JOB_STORAGE_KEY);
+      if (!jobId) {
+        return;
+      }
+      setConversionStatus({
+        jobId,
+        status: "queued",
+        files: [],
+        totalFiles: 0,
+        completedFiles: 0,
+        currentFile: "",
+        message: "Checking conversion status...",
+      });
+    }
+
+    window.addEventListener("test-set-conversion-job-created", handleConversionJobCreated);
+    return () =>
+      window.removeEventListener("test-set-conversion-job-created", handleConversionJobCreated);
+  }, []);
+
+  const updateConvertedTestPlans = useCallback((data: ConversionStatus) => {
+    const testSetsByPlan = new Map(
+      (data.testSets || []).map((testSet) => [testSet.sourcePlan, testSet.fileName]),
+    );
+    setTestPlans((current) =>
+      current.map((testPlan) =>
+        testSetsByPlan.has(testPlan.fileName)
+          ? {
+              ...testPlan,
+              testSetFileName: testSetsByPlan.get(testPlan.fileName) || testPlan.testSetFileName,
+            }
+          : testPlan,
+      ),
+    );
+    setSelectedFileNames((current) =>
+      current.filter((fileName) => !testSetsByPlan.has(fileName)),
+    );
+  }, []);
+
+  useEffect(() => {
+    function handleConversionCompleted(event: Event) {
+      if (!(event instanceof CustomEvent)) {
+        return;
+      }
+      updateConvertedTestPlans(event.detail as ConversionStatus);
+    }
+
+    window.addEventListener("test-set-conversion-completed", handleConversionCompleted);
+    return () =>
+      window.removeEventListener("test-set-conversion-completed", handleConversionCompleted);
+  }, [updateConvertedTestPlans]);
+
+  const updateConversionFromStatus = useCallback((data: ConversionStatus) => {
+    setConversionStatus(data);
+    setMessage(data.message || "");
+
+    if (data.status === "completed") {
+      window.localStorage.removeItem(CONVERSION_JOB_STORAGE_KEY);
+      updateConvertedTestPlans(data);
+    }
+
+    if (data.status === "failed") {
+      window.localStorage.removeItem(CONVERSION_JOB_STORAGE_KEY);
+      setMessage(data.detail || data.message || "Could not create test set.");
+    }
+  }, [updateConvertedTestPlans]);
+
+  useEffect(() => {
+    if (!conversionStatus?.jobId || !conversionIsRunning) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadConversionStatus() {
+      try {
+        const response = await fetch(
+          `/api/agents/test-sets?jobId=${encodeURIComponent(conversionStatus?.jobId || "")}`,
+          { cache: "no-store" },
+        );
+        const data = (await response.json()) as ConversionStatus & { detail?: string };
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok) {
+          window.localStorage.removeItem(CONVERSION_JOB_STORAGE_KEY);
+          setConversionStatus(null);
+          setMessage(data.detail || "Conversion status is no longer available.");
+          return;
+        }
+        updateConversionFromStatus(data);
+      } catch {
+        if (!cancelled) {
+          setMessage("Could not refresh conversion status.");
+        }
+      }
+    }
+
+    void loadConversionStatus();
+    const interval = window.setInterval(loadConversionStatus, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [conversionIsRunning, conversionStatus?.jobId, updateConversionFromStatus]);
 
   function toggleTestPlan(fileName: string) {
     setSelectedFileNames((current) =>
@@ -103,64 +257,6 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
     }
   }
 
-  async function createTestSet() {
-    if (selectedFileNames.length === 0) {
-      return;
-    }
-
-    setPendingAction("create-test-set");
-    setMessage("Creating test set from selected test plans...");
-
-    try {
-      const response = await fetch("/api/agents/test-sets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: selectedFileNames }),
-      });
-      const data = (await response.json()) as {
-        detail?: string;
-        fileName?: string;
-        path?: string;
-        testSets?: Array<{
-          sourcePlan: string;
-          fileName: string;
-          path: string;
-          caseFolder?: string;
-          caseFiles?: string[];
-        }>;
-      };
-      if (!response.ok || (!data.fileName && !data.testSets?.length)) {
-        setMessage(data.detail || "Could not create test set.");
-        return;
-      }
-      const testSetsByPlan = new Map(
-        (data.testSets || []).map((testSet) => [testSet.sourcePlan, testSet.fileName]),
-      );
-      setTestPlans((current) =>
-        current.map((testPlan) =>
-          selectedFileNames.includes(testPlan.fileName)
-            ? {
-                ...testPlan,
-                testSetFileName:
-                  testSetsByPlan.get(testPlan.fileName) || (data.fileName as string),
-              }
-            : testPlan,
-        ),
-      );
-      setMessage(
-        data.testSets && data.testSets.length > 1
-          ? `Created ${data.testSets.length} test sets and separate test case folders in testSets/.`
-          : `Created test set ${data.fileName} and separate test case files in ${
-              data.testSets?.[0]?.caseFolder || data.path || "testSets/"
-            }.`,
-      );
-    } catch {
-      setMessage("Could not create test set.");
-    } finally {
-      setPendingAction(null);
-    }
-  }
-
   if (testPlans.length === 0) {
     return (
       <p className="findings-count-note">
@@ -170,7 +266,6 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
   }
 
   const allSelected = selectedFileNames.length === testPlans.length;
-
   return (
     <>
       <div className="test-plan-table-toolbar">
@@ -180,16 +275,8 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
         <button
           className="test-plan-action"
           type="button"
-          onClick={createTestSet}
-          disabled={pendingAction !== null || selectedFileNames.length === 0}
-        >
-          {pendingAction === "create-test-set" ? "Converting..." : "Convert to Test Set"}
-        </button>
-        <button
-          className="test-plan-action"
-          type="button"
           onClick={() => runAction("archive")}
-          disabled={pendingAction !== null || selectedFileNames.length === 0}
+          disabled={actionIsDisabled || selectedFileNames.length === 0}
         >
           {pendingAction === "archive" ? "Archiving..." : "Archive selected"}
         </button>
@@ -197,7 +284,7 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
           className="test-plan-action test-plan-action-danger"
           type="button"
           onClick={() => runAction("delete")}
-          disabled={pendingAction !== null || selectedFileNames.length === 0}
+          disabled={actionIsDisabled || selectedFileNames.length === 0}
         >
           {pendingAction === "delete" ? "Deleting..." : "Delete selected"}
         </button>
@@ -217,7 +304,7 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
                   type="checkbox"
                   checked={allSelected}
                   onChange={toggleAllTestPlans}
-                  disabled={pendingAction !== null}
+                  disabled={actionIsDisabled}
                 />
               </th>
               <th scope="col">Test plan</th>
@@ -238,7 +325,7 @@ export default function TestPlanTable({ initialTestPlans }: { initialTestPlans: 
                     type="checkbox"
                     checked={selectedFileNames.includes(testPlan.fileName)}
                     onChange={() => toggleTestPlan(testPlan.fileName)}
-                    disabled={pendingAction !== null}
+                    disabled={actionIsDisabled}
                   />
                 </td>
                 <td className="test-plan-file-name">

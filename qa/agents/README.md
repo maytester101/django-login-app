@@ -39,5 +39,5 @@ constraints.
 
 ## Run Reports
 
-Testing buttons on the local login page save per-run reports in `allReports/`.
+Testing buttons on the local login page save per-run reports in `testRunReports/`.
 Generated report files are local artifacts and are ignored by Git.

@@ -2,6 +2,8 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, relative, resolve } from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
+import { logEvent } from "../../../../lib/logger";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,37 @@ type DerivedTestPlan = {
   model: string;
   cases: JsonValue;
 };
+
+type SavedTestSet = {
+  sourcePlan: string;
+  fileName: string;
+  path: string;
+  caseFolder: string;
+  caseFiles: string[];
+};
+
+type ConversionJobStatus = "queued" | "running" | "completed" | "failed";
+
+type ConversionJob = {
+  id: string;
+  status: ConversionJobStatus;
+  files: string[];
+  totalFiles: number;
+  completedFiles: number;
+  currentFile: string;
+  message: string;
+  detail: string;
+  testSets: SavedTestSet[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+const conversionJobs =
+  (globalThis as typeof globalThis & { testSetConversionJobs?: Map<string, ConversionJob> })
+    .testSetConversionJobs ?? new Map<string, ConversionJob>();
+
+(globalThis as typeof globalThis & { testSetConversionJobs?: Map<string, ConversionJob> })
+  .testSetConversionJobs = conversionJobs;
 
 function isLocalRequest(request: NextRequest): boolean {
   if (process.env.VERCEL) {
@@ -82,6 +115,30 @@ function readCaseField(testCase: JsonValue, field: string): string {
   return typeof value === "string" ? value : "";
 }
 
+function extractDerivedCases(value: JsonValue): JsonValue[] | null {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (!isObject(value)) {
+    return null;
+  }
+
+  const directCases = value.cases || value.testCases || value.test_cases;
+  if (Array.isArray(directCases)) {
+    return directCases;
+  }
+
+  const nestedTestSet = value.testSet || value.test_set || value.testSuite || value.test_suite;
+  if (isObject(nestedTestSet)) {
+    const nestedCases = nestedTestSet.cases || nestedTestSet.testCases || nestedTestSet.test_cases;
+    if (Array.isArray(nestedCases)) {
+      return nestedCases;
+    }
+  }
+
+  return null;
+}
+
 async function getNextTestSetFileName(testSetsDir: string): Promise<string> {
   try {
     const entries = await readdir(testSetsDir);
@@ -124,7 +181,13 @@ function buildTestSetPrompt(sourcePlan: string, planContent: string): string {
     '      "purpose": "why this test exists",',
     '      "steps": ["ordered step"],',
     '      "expected": "expected result",',
-    '      "priority": "High, Medium, or Low"',
+    '      "priority": "High, Medium, or Low",',
+    '      "runnerType": "api, page, or manual",',
+    '      "method": "GET or POST for api runnerType",',
+    '      "path": "/api/path/ or /page-path for api/page runnerType",',
+    '      "body": { "optional": "JSON body for api runnerType" },',
+    '      "expectedStatus": 200,',
+    '      "expectedText": "text expected in response or page"',
     "    }",
     "  ]",
     "}",
@@ -132,7 +195,10 @@ function buildTestSetPrompt(sourcePlan: string, planContent: string): string {
     "Rules:",
     "- Create 5 to 8 test cases.",
     "- Keep IDs stable, lowercase, and kebab-case.",
-    "- Prefer test cases that can later be converted into deterministic API or UI checks.",
+    "- Prefer executable api or page runnerType cases over manual cases.",
+    "- Use runnerType api for HTTP checks and page for simple page-render checks.",
+    "- Use only concrete app paths that exist in the source plan.",
+    "- Use manual only when no reliable API or page-render assertion is possible.",
     "- Use the source plan agent when it is clear.",
     "",
     `Source plan file: ${sourcePlan}`,
@@ -179,10 +245,11 @@ async function deriveTestCasesFromPlan(
       throw new Error("Ollama did not return a test set.");
     }
     const derived = parseJson(data.response.trim());
-    if (!isObject(derived) || !Array.isArray(derived.cases)) {
+    const cases = extractDerivedCases(derived);
+    if (!cases) {
       throw new Error("Ollama returned an invalid test set shape.");
     }
-    return derived.cases;
+    return cases;
   } finally {
     clearTimeout(timeout);
   }
@@ -244,6 +311,143 @@ async function saveTestSet(
   };
 }
 
+function serializeJob(job: ConversionJob) {
+  return {
+    jobId: job.id,
+    status: job.status,
+    files: job.files,
+    totalFiles: job.totalFiles,
+    completedFiles: job.completedFiles,
+    currentFile: job.currentFile,
+    message: job.message,
+    detail: job.detail,
+    testSets: job.testSets,
+    fileName: job.testSets.length === 1 ? job.testSets[0]?.fileName : undefined,
+    path: job.testSets.length === 1 ? job.testSets[0]?.path : undefined,
+    sourcePlans: job.files,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  };
+}
+
+function updateJob(job: ConversionJob, updates: Partial<ConversionJob>) {
+  Object.assign(job, updates, { updatedAt: new Date().toISOString() });
+}
+
+async function runConversionJob(job: ConversionJob) {
+  const repoRoot = resolve(process.cwd(), "..");
+  const startedAt = Date.now();
+
+  void logEvent({
+    event: "test_set_job_start",
+    jobId: job.id,
+    detail: `${job.totalFiles} files: ${job.files.join(", ")}`,
+  });
+
+  try {
+    updateJob(job, {
+      status: "running",
+      message: `Converting ${job.totalFiles} selected test plan${
+        job.totalFiles === 1 ? "" : "s"
+      }...`,
+    });
+
+    for (const fileName of job.files) {
+      updateJob(job, {
+        currentFile: fileName,
+        message: `Converting ${fileName} (${job.completedFiles + 1} of ${job.totalFiles})...`,
+      });
+
+      const planPath = resolve(repoRoot, "testCases", fileName);
+      const planContent = await readFile(planPath, "utf8");
+      const agent = readMarkdownField(planContent, "Agent") || inferAgentFromFileName(fileName);
+      const environment = readMarkdownField(planContent, "Environment") || "local";
+      const model = normalizeModel(readMarkdownField(planContent, "Model"));
+      const cases = await deriveTestCasesFromPlan(fileName, planContent, model);
+      const derivedPlan = {
+        sourcePlan: fileName,
+        agent,
+        environment,
+        model,
+        cases,
+      };
+      const testSet = await saveTestSet(repoRoot, derivedPlan);
+
+      updateJob(job, {
+        completedFiles: job.completedFiles + 1,
+        testSets: [
+          ...job.testSets,
+          {
+            sourcePlan: fileName,
+            fileName: testSet.fileName,
+            path: testSet.relativePath,
+            caseFolder: testSet.caseFolder,
+            caseFiles: testSet.caseFiles,
+          },
+        ],
+      });
+      void logEvent({
+        event: "test_set_file_converted",
+        jobId: job.id,
+        detail: `${fileName} -> ${testSet.fileName} (${testSet.caseFiles.length} cases)`,
+      });
+    }
+
+    updateJob(job, {
+      status: "completed",
+      currentFile: "",
+      message:
+        job.testSets.length > 1
+          ? `Created ${job.testSets.length} test sets and separate test case folders in testSets/.`
+          : `Created test set ${job.testSets[0]?.fileName || ""} and separate test case files in ${
+              job.testSets[0]?.caseFolder || "testSets/"
+            }.`,
+    });
+    void logEvent({
+      event: "test_set_job_completed",
+      jobId: job.id,
+      status: "completed",
+      durationMs: Date.now() - startedAt,
+      detail: `${job.testSets.length} test sets`,
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Could not create test set.";
+    updateJob(job, {
+      status: "failed",
+      detail,
+      message: "Could not create test set.",
+    });
+    void logEvent({
+      event: "test_set_job_failed",
+      level: "error",
+      jobId: job.id,
+      status: "failed",
+      durationMs: Date.now() - startedAt,
+      detail,
+    });
+  }
+}
+
+export async function GET(request: NextRequest) {
+  if (!isLocalRequest(request)) {
+    return NextResponse.json(
+      {
+        detail:
+          "Test set generation is local-only. Open the app from http://localhost:3002 to use it.",
+      },
+      { status: 403 },
+    );
+  }
+
+  const jobId = request.nextUrl.searchParams.get("jobId") || "";
+  const job = conversionJobs.get(jobId);
+  if (!job) {
+    return NextResponse.json({ detail: "Conversion job not found." }, { status: 404 });
+  }
+
+  return NextResponse.json(serializeJob(job));
+}
+
 export async function POST(request: NextRequest) {
   if (!isLocalRequest(request)) {
     return NextResponse.json(
@@ -269,43 +473,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Select at least one test plan." }, { status: 400 });
   }
 
-  const repoRoot = resolve(process.cwd(), "..");
-  const testSets: Array<{
-    sourcePlan: string;
-    fileName: string;
-    path: string;
-    caseFolder: string;
-    caseFiles: string[];
-  }> = [];
+  const now = new Date().toISOString();
+  const job: ConversionJob = {
+    id: `conversion-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    status: "queued",
+    files: uniqueFiles,
+    totalFiles: uniqueFiles.length,
+    completedFiles: 0,
+    currentFile: "",
+    message: "Conversion queued.",
+    detail: "",
+    testSets: [],
+    createdAt: now,
+    updatedAt: now,
+  };
 
-  for (const fileName of uniqueFiles) {
-    const planPath = resolve(repoRoot, "testCases", fileName);
-    const planContent = await readFile(planPath, "utf8");
-    const agent = readMarkdownField(planContent, "Agent") || inferAgentFromFileName(fileName);
-    const environment = readMarkdownField(planContent, "Environment") || "local";
-    const model = normalizeModel(readMarkdownField(planContent, "Model"));
-    const cases = await deriveTestCasesFromPlan(fileName, planContent, model);
-    const derivedPlan = {
-      sourcePlan: fileName,
-      agent,
-      environment,
-      model,
-      cases,
-    };
-    const testSet = await saveTestSet(repoRoot, derivedPlan);
-    testSets.push({
-      sourcePlan: fileName,
-      fileName: testSet.fileName,
-      path: testSet.relativePath,
-      caseFolder: testSet.caseFolder,
-      caseFiles: testSet.caseFiles,
-    });
-  }
+  conversionJobs.set(job.id, job);
+  void runConversionJob(job);
 
-  return NextResponse.json({
-    fileName: testSets.length === 1 ? testSets[0]?.fileName : undefined,
-    path: testSets.length === 1 ? testSets[0]?.path : undefined,
-    sourcePlans: uniqueFiles,
-    testSets,
-  });
+  return NextResponse.json(serializeJob(job), { status: 202 });
 }

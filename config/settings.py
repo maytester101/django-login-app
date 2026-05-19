@@ -268,14 +268,42 @@ if not DEBUG and ON_VERCEL:
     SECURE_SSL_REDIRECT = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+LOGS_DIR = BASE_DIR / "logs"
+
+_signin_app_handlers = ["console"]
+_file_logging_enabled = not ON_VERCEL
+if _file_logging_enabled:
+    try:
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        _file_logging_enabled = False
+
+_LOGGING_HANDLERS = {
+    "console": {
+        "class": "logging.StreamHandler",
+    },
+}
+
+if _file_logging_enabled:
+    _LOGGING_HANDLERS["signin_app_file"] = {
+        "class": "logging.handlers.RotatingFileHandler",
+        "filename": str(LOGS_DIR / "django-app.log"),
+        "maxBytes": 1_000_000,
+        "backupCount": 5,
+        "encoding": "utf-8",
+        "formatter": "signin_app",
+    }
+    _signin_app_handlers.append("signin_app_file")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {
-        "console": {
-            "class": "logging.StreamHandler",
+    "formatters": {
+        "signin_app": {
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
         },
     },
+    "handlers": _LOGGING_HANDLERS,
     "root": {
         "handlers": ["console"],
         "level": "WARNING",
@@ -284,6 +312,11 @@ LOGGING = {
         "django.request": {
             "handlers": ["console"],
             "level": "ERROR",
+            "propagate": False,
+        },
+        "signin_app": {
+            "handlers": _signin_app_handlers,
+            "level": "INFO",
             "propagate": False,
         },
     },

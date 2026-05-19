@@ -31,6 +31,7 @@ type TestSetTree = {
     label: string;
     agent: string;
     priority: string;
+    details: JsonValue;
   }>;
 };
 
@@ -40,6 +41,10 @@ function isObject(value: JsonValue): value is { [key: string]: JsonValue } {
 
 function readString(value: JsonValue | undefined): string {
   return typeof value === "string" ? value : "";
+}
+
+function readNumber(value: JsonValue | undefined): number | null {
+  return typeof value === "number" ? value : null;
 }
 
 const RUNNABLE_TEST_CASE_IDS = new Set([
@@ -62,6 +67,28 @@ const RUNNABLE_TEST_CASE_IDS = new Set([
   "ui-attempts-data",
   "ui-logout-flow",
 ]);
+
+function inferGeneratedPagePath(testCase: { id: string; label: string; expected: string }): string {
+  const text = `${testCase.id} ${testCase.label} ${testCase.expected}`.toLowerCase();
+  if (text.includes("register") || text.includes("registration")) return "/register";
+  if (text.includes("dashboard")) return "/testing-dashboard";
+  if (text.includes("report")) return "/testing-reports";
+  if (text.includes("plan")) return "/test-plans";
+  if (text.includes("suite")) return "/test-suites";
+  if (text.includes("run")) return "/test-runs";
+  if (text.includes("sign") || text.includes("login")) return "/";
+  return "";
+}
+
+function generatedCaseIsAutomatable(testCase: { id: string; label: string; expected: string; runnerType: string; path: string; expectedStatus: number | null; expectedText: string }): boolean {
+  if (testCase.runnerType === "api") {
+    return Boolean(testCase.path && testCase.expectedStatus !== null);
+  }
+  if (testCase.runnerType === "page") {
+    return Boolean(testCase.path && testCase.expectedText);
+  }
+  return Boolean(inferGeneratedPagePath(testCase) && (testCase.expectedText || testCase.expected));
+}
 
 async function loadTestSetTree(): Promise<TestSetTree[]> {
   const repoRoot = resolve(process.cwd(), "..");
@@ -109,14 +136,29 @@ async function loadTestSetTree(): Promise<TestSetTree[]> {
             const testCase = isObject(caseFile.case) ? caseFile.case : {};
             const rawCaseId = readString(testCase.id) || caseFileName;
             const caseId = `${folderName}/${rawCaseId}`;
-            const runnableId = RUNNABLE_TEST_CASE_IDS.has(rawCaseId) ? rawCaseId : "";
+            const label = readString(testCase.label) || rawCaseId;
+            const generatedCase = {
+              id: rawCaseId,
+              label,
+              expected: readString(testCase.expected),
+              runnerType: readString(testCase.runnerType),
+              path: readString(testCase.path),
+              expectedStatus: readNumber(testCase.expectedStatus),
+              expectedText: readString(testCase.expectedText),
+            };
+            const runnableId = RUNNABLE_TEST_CASE_IDS.has(rawCaseId)
+              ? rawCaseId
+              : generatedCaseIsAutomatable(generatedCase)
+                ? `generated:${folderName}:${rawCaseId}`
+                : "";
             return {
               id: caseId,
               runnableId,
               fileName: caseFileName,
-              label: readString(testCase.label) || rawCaseId,
+              label,
               agent: readString(testCase.agent) || readString(caseFile.agent) || "Unknown",
               priority: readString(testCase.priority) || "Unprioritized",
+              details: testCase as JsonValue,
             };
           }),
         );

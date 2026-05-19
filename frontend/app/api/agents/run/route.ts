@@ -1,6 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+
+import { logEvent } from "../../../../lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,6 +67,7 @@ type AgentConfig = {
 };
 
 type TestResult = {
+  id: string;
   name: string;
   passed: boolean;
   evidence: string;
@@ -100,6 +103,18 @@ type SavedReport = {
 
 type StoredReport = {
   id: number;
+};
+
+type GeneratedRunnableCase = {
+  id: string;
+  label: string;
+  agent: string;
+  runnerType: string;
+  method: string;
+  path: string;
+  body: Record<string, unknown> | null;
+  expectedStatus: number | null;
+  expectedText: string;
 };
 
 class TestSession {
@@ -208,19 +223,40 @@ function formatTimestampForFile(date: Date): string {
   ].join("-");
 }
 
+function sanitizeFilePart(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+function buildReportFileName(testRunName: string, createdAt: Date): string {
+  const testRunSlug = sanitizeFilePart(testRunName);
+  return [
+    "TestRunReport",
+    ...(testRunSlug ? [testRunSlug] : []),
+    formatTimestampForFile(createdAt),
+  ].join("-");
+}
+
 async function saveAgentRunReport(
   repoRoot: string,
   agent: string,
   target: TargetEnvironment,
   output: string,
+  testRunName = "",
+  fileName?: string,
+  createdAt: Date = new Date(),
 ): Promise<SavedReport> {
-  const createdAt = new Date();
-  const reportsDir = resolve(repoRoot, "allReports");
-  const fileName = `${agent}-${target}-${formatTimestampForFile(createdAt)}`;
-  const reportPath = resolve(reportsDir, fileName);
+  const reportsDir = resolve(repoRoot, "testRunReports");
+  const resolvedFileName = fileName || buildReportFileName(testRunName, createdAt);
+  const reportPath = resolve(reportsDir, resolvedFileName);
   const report = [
     `Agent: ${agent}`,
     `Environment: ${target}`,
+    ...(testRunName ? [`Test run: ${testRunName}`] : []),
     `Created: ${createdAt.toISOString()}`,
     "",
     output,
@@ -230,9 +266,41 @@ async function saveAgentRunReport(
   await mkdir(reportsDir, { recursive: true });
   await writeFile(reportPath, report, "utf8");
   return {
-    fileName,
+    fileName: resolvedFileName,
     relativePath: relative(repoRoot, reportPath),
   };
+}
+
+function logRunResults(
+  agent: string,
+  target: TargetEnvironment,
+  runId: string,
+  output: string,
+): { passCount: number; failCount: number } {
+  let passCount = 0;
+  let failCount = 0;
+  for (const line of output.split("\n")) {
+    const match = line.match(
+      /^(PASS|FAIL) \| (?:\[([^\]]+)\] \| )?([^|]+) \| (.*)$/,
+    );
+    if (!match) continue;
+    const [, status, rawId, rawName, rawEvidence] = match;
+    const passed = status === "PASS";
+    if (passed) passCount += 1;
+    else failCount += 1;
+    void logEvent({
+      event: passed ? "test_case_pass" : "test_case_fail",
+      level: passed ? "info" : "warn",
+      runId,
+      agent,
+      target,
+      testCase: rawName.trim(),
+      testCaseId: rawId || undefined,
+      status,
+      detail: rawEvidence.trim(),
+    });
+  }
+  return { passCount, failCount };
 }
 
 async function loadAgentConfig(repoRoot: string, agent: string): Promise<AgentConfig> {
@@ -292,8 +360,70 @@ function isObject(value: JsonValue): value is { [key: string]: JsonValue } {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function record(results: TestResult[], name: string, passed: boolean, evidence: string): void {
-  results.push({ name, passed, evidence });
+function readString(value: JsonValue | undefined): string {
+  return typeof value === "string" ? value : "";
+}
+
+function readNumber(value: JsonValue | undefined): number | null {
+  return typeof value === "number" ? value : null;
+}
+
+function inferGeneratedPagePath(testCase: { id: string; label: string; expected: string }): string {
+  const text = `${testCase.id} ${testCase.label} ${testCase.expected}`.toLowerCase();
+  if (text.includes("register") || text.includes("registration")) return "/register";
+  if (text.includes("dashboard")) return "/testing-dashboard";
+  if (text.includes("report")) return "/testing-reports";
+  if (text.includes("plan")) return "/test-plans";
+  if (text.includes("suite")) return "/test-suites";
+  if (text.includes("run")) return "/test-runs";
+  if (text.includes("sign") || text.includes("login")) return "/";
+  return "";
+}
+
+function inferExpectedText(path: string, fallback: string): string {
+  if (path === "/") return "Sign in";
+  if (path === "/register") return "Create account";
+  if (path === "/testing-dashboard") return "Testing Dashboard";
+  if (path === "/testing-reports") return "Testing reports";
+  if (path === "/test-plans") return "Create Test Plans";
+  if (path === "/test-suites") return "Test Suites";
+  if (path === "/test-runs") return "Test Runs";
+  return fallback;
+}
+
+function normalizeGeneratedCase(rawCase: JsonValue): GeneratedRunnableCase | null {
+  if (!isObject(rawCase)) {
+    return null;
+  }
+  const expected = readString(rawCase.expected);
+  const id = readString(rawCase.id);
+  const label = readString(rawCase.label) || id;
+  const runnerType = readString(rawCase.runnerType).toLowerCase();
+  const inferredPath = inferGeneratedPagePath({ id, label, expected });
+  const path = readString(rawCase.path) || inferredPath;
+  const body = isObject(rawCase.body) ? rawCase.body : null;
+
+  return {
+    id,
+    label,
+    agent: readString(rawCase.agent),
+    runnerType: runnerType || (path.startsWith("/api/") ? "api" : "page"),
+    method: readString(rawCase.method).toUpperCase() || "GET",
+    path,
+    body,
+    expectedStatus: readNumber(rawCase.expectedStatus),
+    expectedText: readString(rawCase.expectedText) || inferExpectedText(path, expected),
+  };
+}
+
+function record(
+  results: TestResult[],
+  id: string,
+  name: string,
+  passed: boolean,
+  evidence: string,
+): void {
+  results.push({ id, name, passed, evidence });
 }
 
 function recordSelected(
@@ -305,7 +435,7 @@ function recordSelected(
   evidence: string,
 ): void {
   if (!selectedTestCases || selectedTestCases.has(id)) {
-    record(results, name, passed, evidence);
+    record(results, id, name, passed, evidence);
   }
 }
 
@@ -322,10 +452,11 @@ function formatResults(
     ...targets,
     `Result: ${failed.length === 0 ? "PASS" : "FAIL"}`,
     "",
-    ...results.map(
-      (result) =>
-        `${result.passed ? "PASS" : "FAIL"} | ${result.name} | ${result.evidence}`,
-    ),
+    ...results.map((result) => {
+      const status = result.passed ? "PASS" : "FAIL";
+      const idTag = result.id ? `[${result.id}] | ` : "";
+      return `${status} | ${idTag}${result.name} | ${result.evidence}`;
+    }),
   ];
   return trimOutput(lines.join("\n"));
 }
@@ -685,6 +816,110 @@ async function runUiTests(
   );
 }
 
+async function loadGeneratedTestCase(
+  repoRoot: string,
+  generatedId: string,
+): Promise<GeneratedRunnableCase | null> {
+  const match = generatedId.match(/^generated:([^:]+):(.+)$/);
+  if (!match) {
+    return null;
+  }
+  const [, folderName, caseId] = match;
+  const folderPath = resolve(repoRoot, "testSets", folderName);
+
+  try {
+    const entries = await readdir(folderPath);
+    for (const entry of entries.filter((fileName) => fileName.endsWith(".json"))) {
+      const content = await readFile(resolve(folderPath, entry), "utf8");
+      const parsed = parseJson(content);
+      if (!isObject(parsed) || !isObject(parsed.case)) {
+        continue;
+      }
+      const rawCaseId = readString(parsed.case.id) || entry;
+      if (rawCaseId === caseId) {
+        return normalizeGeneratedCase(parsed.case);
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function runGeneratedTests(
+  repoRoot: string,
+  targets: RunnerTargets,
+  generatedIds: string[],
+): Promise<string> {
+  const results: TestResult[] = [];
+  const session = new TestSession(targets.apiBase, targets.webOrigin);
+
+  for (const generatedId of generatedIds) {
+    const testCase = await loadGeneratedTestCase(repoRoot, generatedId);
+    if (!testCase) {
+      record(results, generatedId, generatedId, false, "generated case file was not found");
+      continue;
+    }
+
+    if (testCase.runnerType === "api") {
+      if (!testCase.path || testCase.expectedStatus === null) {
+        record(results, generatedId, testCase.label, false, "missing api runner fields");
+        continue;
+      }
+      if (testCase.method !== "GET") {
+        await session.refreshCsrf();
+      }
+      const response = await session.request(
+        testCase.method || "GET",
+        testCase.path,
+        testCase.body || undefined,
+        { csrf: testCase.method !== "GET" },
+      );
+      const expectedTextMatches =
+        !testCase.expectedText || response.text.includes(testCase.expectedText);
+      record(
+        results,
+        generatedId,
+        testCase.label,
+        response.status === testCase.expectedStatus && expectedTextMatches,
+        `status=${response.status} expected=${testCase.expectedStatus}`,
+      );
+      continue;
+    }
+
+    if (testCase.runnerType === "page") {
+      if (!testCase.path || !testCase.expectedText) {
+        record(results, generatedId, testCase.label, false, "missing page runner fields");
+        continue;
+      }
+      const response = await fetchText(`${targets.webBase}${testCase.path}`);
+      record(
+        results,
+        generatedId,
+        testCase.label,
+        response.status === 200 && response.text.includes(testCase.expectedText),
+        `status=${response.status} expected=${testCase.expectedText}`,
+      );
+      continue;
+    }
+
+    record(
+      results,
+      generatedId,
+      testCase.label,
+      false,
+      `unsupported runnerType=${testCase.runnerType}`,
+    );
+  }
+
+  return formatResults(
+    "generated",
+    { name: "generated", model: "generic", role: "generated-test-runner" },
+    [`API target: ${targets.apiBase}`, `Web target: ${targets.webBase}`],
+    results,
+  );
+}
+
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as
     | { agent?: string; target?: string; testCases?: string[]; testRunName?: string }
@@ -713,6 +948,9 @@ export async function POST(request: NextRequest) {
   const config = await loadAgentConfig(repoRoot, agent);
   const targetEnvironment = target as TargetEnvironment;
   const targets = getTargets(targetEnvironment, request);
+  const testRunName = body?.testRunName || "";
+  const runStartedAt = new Date();
+  const runId = buildReportFileName(testRunName, runStartedAt);
   const requestedTestCases = Array.isArray(body?.testCases)
     ? body.testCases.filter((testCase): testCase is string => typeof testCase === "string")
     : [];
@@ -729,6 +967,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  void logEvent({
+    event: "test_run_start",
+    runId,
+    agent,
+    target: targetEnvironment,
+    detail: `${requestedTestCases.length} requested cases`,
+  });
+
   try {
     let output = "";
     if (agent === "mixed") {
@@ -738,8 +984,11 @@ export async function POST(request: NextRequest) {
       const uiTestCases = new Set(
         requestedTestCases.filter((testCase) => TEST_CASES_BY_AGENT["C-UI"].includes(testCase)),
       );
+      const generatedTestCases = requestedTestCases.filter((testCase) =>
+        testCase.startsWith("generated:"),
+      );
       const skippedTestCases = requestedTestCases.filter(
-        (testCase) => !allowedTestCases.includes(testCase),
+        (testCase) => !allowedTestCases.includes(testCase) && !testCase.startsWith("generated:"),
       );
       const outputs = [
         `${body?.testRunName || "Test run"} combined report`,
@@ -765,6 +1014,9 @@ export async function POST(request: NextRequest) {
           ),
         );
       }
+      if (generatedTestCases.length > 0) {
+        outputs.push(await runGeneratedTests(repoRoot, targets, generatedTestCases));
+      }
       if (skippedTestCases.length > 0) {
         outputs.push(
           [
@@ -780,6 +1032,7 @@ export async function POST(request: NextRequest) {
           ? await runApiTests(config, targets, targetEnvironment, selectedTestCases)
           : await runUiTests(config, targets, targetEnvironment, selectedTestCases);
     }
+    const { passCount, failCount } = logRunResults(agent, targetEnvironment, runId, output);
     if (!localRequest) {
       const report = await saveProductionRunReport(
         targets.apiBase,
@@ -788,6 +1041,17 @@ export async function POST(request: NextRequest) {
         output,
         testStatusFromOutput(output),
       );
+      void logEvent({
+        event: "test_run_completed",
+        runId,
+        agent,
+        target: targetEnvironment,
+        status: testStatusFromOutput(output),
+        passCount,
+        failCount,
+        durationMs: Date.now() - runStartedAt.getTime(),
+        detail: `production report id=${report.id}`,
+      });
       return NextResponse.json({
         completed: true,
         reportId: report.id,
@@ -795,7 +1059,26 @@ export async function POST(request: NextRequest) {
         detail: "Production test run completed and saved to Testing reports.",
       });
     }
-    const report = await saveAgentRunReport(repoRoot, agent, targetEnvironment, output);
+    const report = await saveAgentRunReport(
+      repoRoot,
+      agent,
+      targetEnvironment,
+      output,
+      testRunName,
+      runId,
+      runStartedAt,
+    );
+    void logEvent({
+      event: "test_run_completed",
+      runId,
+      agent,
+      target: targetEnvironment,
+      status: testStatusFromOutput(output),
+      passCount,
+      failCount,
+      durationMs: Date.now() - runStartedAt.getTime(),
+      detail: `report ${report.fileName}`,
+    });
     return NextResponse.json({
       reportFile: report.fileName,
       reportPath: report.relativePath,
@@ -806,6 +1089,15 @@ export async function POST(request: NextRequest) {
       error instanceof Error
         ? error.message
         : "Could not run the local testing agent.";
+    void logEvent({
+      event: "test_run_error",
+      level: "error",
+      runId,
+      agent,
+      target: targetEnvironment,
+      detail,
+      durationMs: Date.now() - runStartedAt.getTime(),
+    });
     if (!localRequest) {
       try {
         const report = await saveProductionRunReport(
@@ -833,6 +1125,9 @@ export async function POST(request: NextRequest) {
         agent,
         targetEnvironment,
         `Result: ERROR\n\n${detail}`,
+        testRunName,
+        runId,
+        runStartedAt,
       );
       return NextResponse.json(
         {

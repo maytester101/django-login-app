@@ -6,6 +6,14 @@ import { useEffect, useState } from "react";
 type AgentName = "C-API" | "C-UI";
 type TargetEnvironment = "local" | "production";
 
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
 type RunnableTestCase = {
   id: string;
   runnableId: string;
@@ -13,7 +21,24 @@ type RunnableTestCase = {
   label: string;
   priority: string;
   fileName: string;
+  details?: JsonValue;
 };
+
+function builtInDetails(testCase: {
+  id: string;
+  label: string;
+  agent: AgentName;
+  priority: string;
+}): JsonValue {
+  return {
+    id: testCase.id,
+    label: testCase.label,
+    agent: testCase.agent,
+    priority: testCase.priority,
+    automation: "Built-in deterministic check",
+    note: "Source code lives in app/api/agents/run/route.ts.",
+  };
+}
 
 const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
   {
@@ -175,6 +200,7 @@ type TestSetTree = {
     label: string;
     agent: string;
     priority: string;
+    details?: JsonValue;
   }>;
 };
 
@@ -186,18 +212,29 @@ type SavedTestRun = {
   cases: TestSetTree["cases"];
 };
 
+function withBuiltInDetails(testCases: RunnableTestCase[]) {
+  return testCases.map((testCase) => ({
+    ...testCase,
+    details: builtInDetails(testCase),
+  }));
+}
+
 const BUILT_IN_TEST_SET_TREE: TestSetTree[] = [
   {
     fileName: "BuiltIn-API.json",
     folderName: "BuiltIn-API",
     sourcePlans: ["Hard-coded API test cases"],
-    cases: RUNNABLE_TEST_CASES.filter((testCase) => testCase.agent === "C-API"),
+    cases: withBuiltInDetails(
+      RUNNABLE_TEST_CASES.filter((testCase) => testCase.agent === "C-API"),
+    ),
   },
   {
     fileName: "BuiltIn-UI.json",
     folderName: "BuiltIn-UI",
     sourcePlans: ["Hard-coded UI test cases"],
-    cases: RUNNABLE_TEST_CASES.filter((testCase) => testCase.agent === "C-UI"),
+    cases: withBuiltInDetails(
+      RUNNABLE_TEST_CASES.filter((testCase) => testCase.agent === "C-UI"),
+    ),
   },
 ];
 
@@ -210,7 +247,12 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
     local: [],
     production: [],
   });
+  const [previewedCaseId, setPreviewedCaseId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+
+  function togglePreview(caseId: string) {
+    setPreviewedCaseId((current) => (current === caseId ? null : caseId));
+  }
 
   useEffect(() => {
     const hostname = window.location.hostname;
@@ -306,23 +348,41 @@ export default function TestSuitesClient({ testSetTree }: { testSetTree: TestSet
             </div>
             {testSet.cases.length > 0 ? (
               <ul className="test-set-case-list">
-                {testSet.cases.map((testCase) => (
-                  <li className="test-set-case-item" key={testCase.fileName}>
-                    <label className="testing-agent-toggle test-set-case-toggle">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(testCase.id)}
-                        onChange={() => toggleRunnableTestCase(target, testCase.id)}
-                        disabled={!testCase.runnableId}
-                      />
-                      <span>{testCase.label}</span>
-                    </label>
-                    <small>
-                      {testCase.agent} | {testCase.priority} | {testCase.fileName}
-                      {testCase.runnableId ? "" : " | not automated"}
-                    </small>
-                  </li>
-                ))}
+                {testSet.cases.map((testCase) => {
+                  const isPreviewing = previewedCaseId === testCase.id;
+                  return (
+                    <li className="test-set-case-item" key={testCase.fileName}>
+                      <div className="test-set-case-row">
+                        <label className="testing-agent-toggle test-set-case-toggle">
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(testCase.id)}
+                            onChange={() => toggleRunnableTestCase(target, testCase.id)}
+                            disabled={!testCase.runnableId}
+                          />
+                          <span>{testCase.label}</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="test-set-case-preview-toggle"
+                          aria-expanded={isPreviewing}
+                          onClick={() => togglePreview(testCase.id)}
+                        >
+                          {isPreviewing ? "Hide preview" : "Preview"}
+                        </button>
+                      </div>
+                      <small>
+                        {testCase.agent} | {testCase.priority} | {testCase.fileName}
+                        {testCase.runnableId ? "" : " | not automated"}
+                      </small>
+                      {isPreviewing ? (
+                        <pre className="test-set-case-preview" aria-live="polite">
+                          {JSON.stringify(testCase.details ?? {}, null, 2)}
+                        </pre>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="test-set-tree-empty">

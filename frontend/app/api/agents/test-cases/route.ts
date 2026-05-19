@@ -2,6 +2,8 @@ import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/pro
 import { relative, resolve } from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
+import { logEvent } from "../../../../lib/logger";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -250,6 +252,13 @@ async function updateJob(
 }
 
 async function processJob(repoRoot: string, job: TestCaseJob): Promise<void> {
+  const startedAt = Date.now();
+  void logEvent({
+    event: "test_plan_job_start",
+    jobId: job.id,
+    agent: job.agent,
+    detail: `model=${job.model}`,
+  });
   try {
     const baseConfig = await loadAgentConfig(repoRoot, job.agent);
     const config = { ...baseConfig, model: job.model };
@@ -266,11 +275,29 @@ async function processJob(repoRoot: string, job: TestCaseJob): Promise<void> {
       finishedAt: new Date().toISOString(),
       message: `Created ${testCases.fileName}.`,
     });
+    void logEvent({
+      event: "test_plan_job_completed",
+      jobId: job.id,
+      agent: job.agent,
+      status: "completed",
+      durationMs: Date.now() - startedAt,
+      detail: testCases.fileName,
+    });
   } catch (error) {
+    const detail = error instanceof Error ? error.message : "Could not create the test plan.";
     await updateJob(repoRoot, job.id, {
       status: "failed",
       finishedAt: new Date().toISOString(),
-      message: error instanceof Error ? error.message : "Could not create the test plan.",
+      message: detail,
+    });
+    void logEvent({
+      event: "test_plan_job_failed",
+      level: "error",
+      jobId: job.id,
+      agent: job.agent,
+      status: "failed",
+      durationMs: Date.now() - startedAt,
+      detail,
     });
   } finally {
     activeJobIds.delete(job.id);

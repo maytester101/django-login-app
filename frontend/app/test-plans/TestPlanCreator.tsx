@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type AgentName = "C-API" | "C-UI";
 type TestPlanJobStatus = "queued" | "running" | "completed" | "failed";
@@ -17,6 +17,20 @@ type TestPlanJob = {
   fileName?: string;
 };
 
+type ConversionStatus = {
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  message: string;
+  detail?: string;
+  testSets?: Array<{
+    sourcePlan: string;
+    fileName: string;
+    path: string;
+    caseFolder?: string;
+    caseFiles?: string[];
+  }>;
+};
+
 const AGENTS: AgentName[] = ["C-API", "C-UI"];
 const LOCAL_MODELS = ["qwen2.5:14b", "gpt-oss:20b"];
 const DEFAULT_LOCAL_MODELS: Record<AgentName, string> = {
@@ -24,26 +38,28 @@ const DEFAULT_LOCAL_MODELS: Record<AgentName, string> = {
   "C-UI": "gpt-oss:20b",
 };
 const COMPLETED_JOB_VISIBLE_MS = 10000;
+const AUTO_CONVERT_JOB_STORAGE_KEY = "django-login-app:auto-convert-test-plan-job";
+const AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY =
+  "django-login-app:auto-convert-test-set-conversion-job";
 
 export default function TestPlanCreator() {
   const [agent, setAgent] = useState<AgentName>("C-API");
   const [model, setModel] = useState(DEFAULT_LOCAL_MODELS["C-API"]);
   const [jobs, setJobs] = useState<TestPlanJob[]>([]);
-
-  useEffect(() => {
-    void refreshJobs();
-    const interval = window.setInterval(() => {
-      void refreshJobs();
-    }, 2500);
-    return () => window.clearInterval(interval);
-  }, []);
+  const [autoConvertJobId, setAutoConvertJobId] = useState("");
+  const [autoConvertConversionJobId, setAutoConvertConversionJobId] = useState("");
+  const [autoConvertMessage, setAutoConvertMessage] = useState("");
+  const [autoConvertCompletedJob, setAutoConvertCompletedJob] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
 
   function selectAgent(nextAgent: AgentName) {
     setAgent(nextAgent);
     setModel(DEFAULT_LOCAL_MODELS[nextAgent]);
   }
 
-  async function refreshJobs() {
+  const refreshJobs = useCallback(async (): Promise<TestPlanJob[]> => {
     try {
       const response = await fetch("/api/agents/test-cases", { cache: "no-store" });
       const data = (await response.json()) as {
@@ -51,13 +67,15 @@ export default function TestPlanCreator() {
       };
       if (response.ok && Array.isArray(data.jobs)) {
         setJobs(data.jobs);
+        return data.jobs;
       }
     } catch {
       // Keep the last known jobs visible if polling fails.
     }
-  }
+    return [];
+  }, []);
 
-  async function createTestPlan() {
+  async function enqueueTestPlan(): Promise<TestPlanJob | null> {
     try {
       const response = await fetch("/api/agents/test-cases", {
         method: "POST",
@@ -70,6 +88,8 @@ export default function TestPlanCreator() {
       };
       if (response.ok && data.job) {
         setJobs((current) => [...current, data.job as TestPlanJob]);
+        await refreshJobs();
+        return data.job;
       } else {
         setJobs((current) => [
           ...current,
@@ -83,7 +103,6 @@ export default function TestPlanCreator() {
           },
         ]);
       }
-      await refreshJobs();
     } catch {
       setJobs((current) => [
         ...current,
@@ -97,7 +116,186 @@ export default function TestPlanCreator() {
         },
       ]);
     }
+    await refreshJobs();
+    return null;
   }
+
+  async function createAndConvertTestPlan() {
+    setAutoConvertCompletedJob(null);
+    setAutoConvertMessage("Creating test plan...");
+    const job = await enqueueTestPlan();
+    if (!job) {
+      setAutoConvertMessage("Could not enqueue test plan creation for conversion.");
+      return;
+    }
+    window.localStorage.setItem(AUTO_CONVERT_JOB_STORAGE_KEY, job.id);
+    setAutoConvertJobId(job.id);
+  }
+
+  const startConversionForFile = useCallback(
+    async (fileName: string) => {
+      if (autoConvertConversionJobId) {
+        return;
+      }
+      setAutoConvertConversionJobId("starting");
+      setAutoConvertMessage(`Converting ${fileName} to test cases...`);
+      try {
+        const response = await fetch("/api/agents/test-sets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ files: [fileName] }),
+        });
+        const data = (await response.json()) as ConversionStatus;
+        if (!response.ok || !data.jobId) {
+          window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
+          setAutoConvertConversionJobId("");
+          setAutoConvertMessage(data.detail || "Could not start conversion.");
+          return;
+        }
+        window.localStorage.setItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY, data.jobId);
+        setAutoConvertConversionJobId(data.jobId);
+        setAutoConvertMessage(data.message || `Converting ${fileName} to test cases...`);
+      } catch {
+        window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
+        setAutoConvertConversionJobId("");
+        setAutoConvertMessage("Could not start conversion.");
+      }
+    },
+    [autoConvertConversionJobId],
+  );
+
+  useEffect(() => {
+    void refreshJobs();
+    const interval = window.setInterval(() => {
+      void refreshJobs();
+    }, 2500);
+    return () => window.clearInterval(interval);
+  }, [refreshJobs]);
+
+  useEffect(() => {
+    const storedJobId = window.localStorage.getItem(AUTO_CONVERT_JOB_STORAGE_KEY);
+    if (storedJobId) {
+      setAutoConvertJobId(storedJobId);
+      setAutoConvertMessage("Waiting for test plan creation before conversion...");
+    }
+    const storedConversionJobId = window.localStorage.getItem(
+      AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY,
+    );
+    if (storedConversionJobId) {
+      setAutoConvertConversionJobId(storedConversionJobId);
+      setAutoConvertMessage("Checking test case conversion status...");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!autoConvertJobId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function checkAutoConvertJob() {
+      const latestJobs = await refreshJobs();
+      if (cancelled) {
+        return;
+      }
+      const job = latestJobs.find((item) => item.id === autoConvertJobId);
+      if (!job) {
+        return;
+      }
+      if (job.status === "failed") {
+        window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
+        setAutoConvertJobId("");
+        setAutoConvertMessage(job.message || "Test plan creation failed before conversion.");
+        return;
+      }
+      if (job.status !== "completed") {
+        setAutoConvertMessage(job.message || "Waiting for test plan creation before conversion...");
+        return;
+      }
+      if (autoConvertConversionJobId) {
+        return;
+      }
+      if (!job.fileName) {
+        window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
+        setAutoConvertJobId("");
+        setAutoConvertMessage("Test plan was created, but no file name was returned.");
+        return;
+      }
+      await startConversionForFile(job.fileName);
+    }
+
+    void checkAutoConvertJob();
+    const interval = window.setInterval(checkAutoConvertJob, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [autoConvertConversionJobId, autoConvertJobId, refreshJobs, startConversionForFile]);
+
+  useEffect(() => {
+    if (!autoConvertConversionJobId || autoConvertConversionJobId === "starting") {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function checkConversionJob() {
+      try {
+        const response = await fetch(
+          `/api/agents/test-sets?jobId=${encodeURIComponent(autoConvertConversionJobId)}`,
+          { cache: "no-store" },
+        );
+        const data = (await response.json()) as ConversionStatus;
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok) {
+          window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
+          window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
+          setAutoConvertConversionJobId("");
+          setAutoConvertJobId("");
+          setAutoConvertMessage(data.detail || "Conversion status is no longer available.");
+          return;
+        }
+        if (data.status === "failed") {
+          window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
+          window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
+          setAutoConvertConversionJobId("");
+          setAutoConvertJobId("");
+          setAutoConvertMessage(data.detail || data.message || "Could not create test cases.");
+          return;
+        }
+        if (data.status === "completed") {
+          window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
+          window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
+          setAutoConvertCompletedJob({
+            id: autoConvertJobId,
+            message: data.message || "Created test plan and test cases.",
+          });
+          setAutoConvertConversionJobId("");
+          setAutoConvertJobId("");
+          setAutoConvertMessage("");
+          window.dispatchEvent(
+            new CustomEvent("test-set-conversion-completed", { detail: data }),
+          );
+          return;
+        }
+        setAutoConvertMessage(data.message || "Converting test plan to test cases...");
+      } catch {
+        if (!cancelled) {
+          setAutoConvertMessage("Could not refresh conversion status.");
+        }
+      }
+    }
+
+    void checkConversionJob();
+    const interval = window.setInterval(checkConversionJob, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [autoConvertConversionJobId, autoConvertJobId]);
 
   function visibleJobs() {
     const activeJobs = jobs.filter(
@@ -110,7 +308,23 @@ export default function TestPlanCreator() {
       }
       return now - new Date(job.finishedAt).getTime() <= COMPLETED_JOB_VISIBLE_MS;
     });
-    return [...activeJobs, ...completedJobs];
+    return [...activeJobs, ...completedJobs].map((job) => {
+      if (autoConvertCompletedJob?.id === job.id) {
+        return {
+          ...job,
+          status: "completed" as TestPlanJobStatus,
+          message: autoConvertCompletedJob.message,
+        };
+      }
+      if (job.id === autoConvertJobId && (job.status === "completed" || autoConvertConversionJobId)) {
+        return {
+          ...job,
+          status: "running" as TestPlanJobStatus,
+          message: autoConvertMessage || "Converting test plan to test cases...",
+        };
+      }
+      return job;
+    });
   }
 
   const displayedJobs = visibleJobs();
@@ -119,8 +333,10 @@ export default function TestPlanCreator() {
 
   return (
     <section className="card testing-card test-case-creator-card" aria-labelledby="test-plan-title">
-      <h2 id="test-plan-title">Create test plans</h2>
-      <p className="subtitle">Select an agent and local AI model to create a new test plan.</p>
+      <h2 id="test-plan-title">Create test plans & test cases</h2>
+      <p className="subtitle">
+        Select an agent and local AI model to create a new test plan and convert it to test cases.
+      </p>
 
       <label className="testing-model-select testing-field">
         <span>Testing agent</span>
@@ -150,10 +366,16 @@ export default function TestPlanCreator() {
       <button
         className="btn-primary testing-run-button"
         type="button"
-        onClick={createTestPlan}
-        disabled={queueIsFull}
+        onClick={createAndConvertTestPlan}
+        disabled={
+          queueIsFull || Boolean(autoConvertJobId) || Boolean(autoConvertConversionJobId)
+        }
       >
-        {queueIsFull ? "Queue full" : "Create"}
+        {autoConvertJobId || autoConvertConversionJobId
+          ? "Create Test Plan & Test Cases running"
+          : queueIsFull
+            ? "Queue full"
+            : "Create Test Plan & Test Cases"}
       </button>
 
       {displayedJobs.length > 0 ? (
