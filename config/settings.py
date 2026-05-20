@@ -121,7 +121,14 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-_db_url = _database_url()
+# Local runs always persist accounts in repo SQLite (db.sqlite3). Postgres env
+# vars are only honored on Vercel so a stray DATABASE_URL cannot redirect dev
+# sign-ups away from the local file database.
+_local_sqlite_path = Path(
+    os.environ.get("DJANGO_SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
+).resolve()
+_db_url = _database_url() if ON_VERCEL else None
+
 if _db_url:
     os.environ.setdefault("DATABASE_URL", _db_url)
     # Serverless: avoid holding DB connections between invocations (Neon/serverless friendly).
@@ -140,7 +147,7 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": _local_sqlite_path,
         }
     }
 

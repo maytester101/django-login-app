@@ -23,6 +23,10 @@ type ConversionStatus = {
   status: "queued" | "running" | "completed" | "failed";
   message: string;
   detail?: string;
+  files?: string[];
+  totalFiles?: number;
+  completedFiles?: number;
+  currentFile?: string;
   testSets?: Array<{
     sourcePlan: string;
     fileName: string;
@@ -30,6 +34,15 @@ type ConversionStatus = {
     caseFolder?: string;
     caseFiles?: string[];
   }>;
+};
+
+type PipelineStepStatus = "pending" | "active" | "completed" | "failed";
+
+type PipelineStep = {
+  id: "create-plan" | "convert-test-set" | "finish";
+  label: string;
+  status: PipelineStepStatus;
+  detail: string;
 };
 
 const AGENTS: AgentName[] = ["C-API", "C-UI"];
@@ -66,11 +79,102 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
   const [autoConvertJobId, setAutoConvertJobId] = useState("");
   const [autoConvertConversionJobId, setAutoConvertConversionJobId] = useState("");
   const [autoConvertMessage, setAutoConvertMessage] = useState("");
+  const [conversionStatus, setConversionStatus] = useState<ConversionStatus | null>(null);
+  const [pipelineActive, setPipelineActive] = useState(false);
+  const [pipelineFinished, setPipelineFinished] = useState(false);
+  const [pipelineFailed, setPipelineFailed] = useState(false);
   const [autoConvertCompletedJob, setAutoConvertCompletedJob] = useState<{
     id: string;
     message: string;
   } | null>(null);
   const seenCompletedJobIdsRef = useRef<Set<string>>(new Set());
+
+  const pipelineRunning =
+    pipelineActive &&
+    !pipelineFinished &&
+    !pipelineFailed &&
+    (Boolean(autoConvertJobId) || Boolean(autoConvertConversionJobId));
+
+  function buildPipelineSteps(): PipelineStep[] {
+    const planJob = autoConvertJobId
+      ? jobs.find((item) => item.id === autoConvertJobId)
+      : undefined;
+
+    let createPlanStatus: PipelineStepStatus = "pending";
+    let createPlanDetail = "Waiting to start.";
+    if (planJob?.status === "failed") {
+      createPlanStatus = "failed";
+      createPlanDetail = planJob.message || "Test plan creation failed.";
+    } else if (
+      planJob?.status === "completed" ||
+      autoConvertConversionJobId ||
+      pipelineFinished
+    ) {
+      createPlanStatus = "completed";
+      createPlanDetail =
+        planJob?.fileName && planJob.status === "completed"
+          ? `Created ${planJob.fileName}.`
+          : planJob?.message || autoConvertMessage || "Test plan created.";
+    } else if (autoConvertJobId || pipelineActive) {
+      createPlanStatus = "active";
+      createPlanDetail =
+        planJob?.message ||
+        autoConvertMessage ||
+        (planJob?.status === "queued" ? "Queued for test plan creation." : "Creating test plan...");
+    }
+
+    let convertStatus: PipelineStepStatus = "pending";
+    let convertDetail = "Starts after the test plan is saved.";
+    if (pipelineFailed && conversionStatus?.status === "failed") {
+      convertStatus = "failed";
+      convertDetail =
+        conversionStatus.detail || conversionStatus.message || "Test set conversion failed.";
+    } else if (pipelineFinished || conversionStatus?.status === "completed") {
+      convertStatus = "completed";
+      convertDetail =
+        conversionStatus?.message ||
+        autoConvertCompletedJob?.message ||
+        "Test set and test case files are ready.";
+    } else if (autoConvertConversionJobId && autoConvertConversionJobId !== "starting") {
+      convertStatus = "active";
+      const progress =
+        conversionStatus?.totalFiles && conversionStatus.totalFiles > 0
+          ? ` (${conversionStatus.completedFiles ?? 0} of ${conversionStatus.totalFiles})`
+          : "";
+      const currentFile = conversionStatus?.currentFile
+        ? ` — ${conversionStatus.currentFile}`
+        : "";
+      convertDetail =
+        conversionStatus?.message ||
+        autoConvertMessage ||
+        `Converting test plan to test set${progress}${currentFile}`;
+    } else if (createPlanStatus === "completed") {
+      convertStatus = "active";
+      convertDetail = autoConvertMessage || "Starting test set conversion...";
+    }
+
+    let finishStatus: PipelineStepStatus = "pending";
+    let finishDetail = "Available when conversion finishes.";
+    if (pipelineFinished) {
+      finishStatus = "completed";
+      finishDetail =
+        autoConvertCompletedJob?.message || "Test plan and test cases are ready.";
+    } else if (pipelineFailed) {
+      finishStatus = "failed";
+      finishDetail = "Pipeline stopped before completion.";
+    }
+
+    return [
+      { id: "create-plan", label: "Create test plan", status: createPlanStatus, detail: createPlanDetail },
+      {
+        id: "convert-test-set",
+        label: "Convert to test set",
+        status: convertStatus,
+        detail: convertDetail,
+      },
+      { id: "finish", label: "Complete", status: finishStatus, detail: finishDetail },
+    ];
+  }
 
   function selectAgent(nextAgent: AgentName) {
     setAgent(nextAgent);
@@ -154,9 +258,14 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
 
   async function createAndConvertTestPlan() {
     setAutoConvertCompletedJob(null);
-    setAutoConvertMessage("Creating test plan...");
+    setConversionStatus(null);
+    setPipelineActive(true);
+    setPipelineFinished(false);
+    setPipelineFailed(false);
+    setAutoConvertMessage("Step 1 of 3: Creating test plan...");
     const job = await enqueueTestPlan();
     if (!job) {
+      setPipelineFailed(true);
       setAutoConvertMessage("Could not enqueue test plan creation for conversion.");
       return;
     }
@@ -170,7 +279,7 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
         return;
       }
       setAutoConvertConversionJobId("starting");
-      setAutoConvertMessage(`Converting ${fileName} to test cases...`);
+      setAutoConvertMessage(`Step 2 of 3: Converting ${fileName} to test set...`);
       try {
         const response = await fetch("/api/agents/test-sets", {
           method: "POST",
@@ -181,15 +290,20 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
         if (!response.ok || !data.jobId) {
           window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
           setAutoConvertConversionJobId("");
+          setPipelineFailed(true);
           setAutoConvertMessage(data.detail || "Could not start conversion.");
           return;
         }
         window.localStorage.setItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY, data.jobId);
         setAutoConvertConversionJobId(data.jobId);
-        setAutoConvertMessage(data.message || `Converting ${fileName} to test cases...`);
+        setConversionStatus(data);
+        setAutoConvertMessage(
+          data.message || `Step 2 of 3: Converting ${fileName} to test set...`,
+        );
       } catch {
         window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
         setAutoConvertConversionJobId("");
+        setPipelineFailed(true);
         setAutoConvertMessage("Could not start conversion.");
       }
     },
@@ -208,14 +322,16 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
     const storedJobId = window.localStorage.getItem(AUTO_CONVERT_JOB_STORAGE_KEY);
     if (storedJobId) {
       setAutoConvertJobId(storedJobId);
-      setAutoConvertMessage("Waiting for test plan creation before conversion...");
+      setPipelineActive(true);
+      setAutoConvertMessage("Step 1 of 3: Waiting for test plan creation...");
     }
     const storedConversionJobId = window.localStorage.getItem(
       AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY,
     );
     if (storedConversionJobId) {
       setAutoConvertConversionJobId(storedConversionJobId);
-      setAutoConvertMessage("Checking test case conversion status...");
+      setPipelineActive(true);
+      setAutoConvertMessage("Step 2 of 3: Checking test set conversion status...");
     }
   }, []);
 
@@ -238,11 +354,14 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
       if (job.status === "failed") {
         window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
         setAutoConvertJobId("");
+        setPipelineFailed(true);
         setAutoConvertMessage(job.message || "Test plan creation failed before conversion.");
         return;
       }
       if (job.status !== "completed") {
-        setAutoConvertMessage(job.message || "Waiting for test plan creation before conversion...");
+        setAutoConvertMessage(
+          job.message || "Step 1 of 3: Creating test plan (waiting for Ollama)...",
+        );
         return;
       }
       if (autoConvertConversionJobId) {
@@ -251,6 +370,7 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
       if (!job.fileName) {
         window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
         setAutoConvertJobId("");
+        setPipelineFailed(true);
         setAutoConvertMessage("Test plan was created, but no file name was returned.");
         return;
       }
@@ -287,14 +407,18 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
           window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
           setAutoConvertConversionJobId("");
           setAutoConvertJobId("");
+          setConversionStatus(null);
+          setPipelineFailed(true);
           setAutoConvertMessage(data.detail || "Conversion status is no longer available.");
           return;
         }
+        setConversionStatus(data);
         if (data.status === "failed") {
           window.localStorage.removeItem(AUTO_CONVERT_JOB_STORAGE_KEY);
           window.localStorage.removeItem(AUTO_CONVERT_CONVERSION_JOB_STORAGE_KEY);
           setAutoConvertConversionJobId("");
           setAutoConvertJobId("");
+          setPipelineFailed(true);
           setAutoConvertMessage(data.detail || data.message || "Could not create test cases.");
           return;
         }
@@ -307,13 +431,17 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
           });
           setAutoConvertConversionJobId("");
           setAutoConvertJobId("");
-          setAutoConvertMessage("");
+          setPipelineFinished(true);
+          setAutoConvertMessage(data.message || "Step 3 of 3: Complete.");
           window.dispatchEvent(
             new CustomEvent("test-set-conversion-completed", { detail: data }),
           );
+          router.refresh();
           return;
         }
-        setAutoConvertMessage(data.message || "Converting test plan to test cases...");
+        setAutoConvertMessage(
+          data.message || "Step 2 of 3: Converting test plan to test set...",
+        );
       } catch {
         if (!cancelled) {
           setAutoConvertMessage("Could not refresh conversion status.");
@@ -327,7 +455,7 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [autoConvertConversionJobId, autoConvertJobId]);
+  }, [autoConvertConversionJobId, autoConvertJobId, router]);
 
   function visibleJobs() {
     const activeJobs = jobs.filter(
@@ -362,6 +490,10 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
   const displayedJobs = visibleJobs();
   const queuedJobCount = jobs.filter((job) => job.status === "queued").length;
   const queueIsFull = queuedJobCount >= 6;
+  const pipelineSteps = buildPipelineSteps();
+  const showPipelinePanel =
+    pipelineActive || pipelineRunning || pipelineFinished || pipelineFailed;
+  const activePipelineStep = pipelineSteps.find((step) => step.status === "active");
 
   return (
     <section className="card testing-card test-case-creator-card" aria-labelledby="test-plan-title">
@@ -403,12 +535,48 @@ export default function TestPlanCreator({ localModels }: TestPlanCreatorProps = 
           queueIsFull || Boolean(autoConvertJobId) || Boolean(autoConvertConversionJobId)
         }
       >
-        {autoConvertJobId || autoConvertConversionJobId
+        {pipelineRunning
           ? "Create Test Plan & Test Cases running"
           : queueIsFull
             ? "Queue full"
             : "Create Test Plan & Test Cases"}
       </button>
+
+      {showPipelinePanel ? (
+        <section
+          className={`test-plan-pipeline test-plan-pipeline-${pipelineFinished ? "completed" : pipelineFailed ? "failed" : "running"}`}
+          aria-live="polite"
+          aria-label="Create test plan and test cases progress"
+        >
+          <div className="test-plan-pipeline-header">
+            <h3>Process status</h3>
+            <p className="test-plan-pipeline-summary">
+              {pipelineFinished
+                ? "All steps completed."
+                : pipelineFailed
+                  ? "Process stopped before completion."
+                  : activePipelineStep
+                    ? `Current step: ${activePipelineStep.label}`
+                    : autoConvertMessage || "Preparing..."}
+            </p>
+          </div>
+          <ol className="test-plan-pipeline-steps">
+            {pipelineSteps.map((step, index) => (
+              <li
+                key={step.id}
+                className={`test-plan-pipeline-step test-plan-pipeline-step-${step.status}`}
+              >
+                <span className="test-plan-pipeline-step-index">{index + 1}</span>
+                <div className="test-plan-pipeline-step-body">
+                  <span className="test-plan-pipeline-step-label">{step.label}</span>
+                  <span className="test-plan-pipeline-step-status">{step.status}</span>
+                  <p className="test-plan-pipeline-step-detail">{step.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       {displayedJobs.length > 0 ? (
         <ul className="test-case-process-list" aria-live="polite">

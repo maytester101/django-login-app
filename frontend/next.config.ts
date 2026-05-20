@@ -10,8 +10,11 @@ const nextConfig: NextConfig = {
       afterFiles: [],
       fallback: [
         {
+          // Next strips trailing slashes on proxied requests; Django APPEND_SLASH
+          // then 301-loops GETs and 500s POSTs (e.g. register). Always forward
+          // with a trailing slash so paths match accounts.urls.
           source: "/api/:path*",
-          destination: `${apiBackend}/api/:path*`,
+          destination: `${apiBackend}/api/:path*/`,
         },
       ],
     };

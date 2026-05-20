@@ -87,6 +87,7 @@ async function apiRequest<T>(
     ...options,
     headers,
     credentials: "include",
+    cache: "no-store",
   });
 
   if (response.status === 204) {
@@ -94,19 +95,24 @@ async function apiRequest<T>(
   }
 
   const text = await response.text();
-  const data = text ? (JSON.parse(text) as { detail?: string }) : null;
+  const data: unknown = text ? JSON.parse(text) : null;
 
   if (!response.ok) {
+    const detail =
+      data && typeof data === "object" && "detail" in data
+        ? String((data as { detail?: string }).detail)
+        : "Request failed.";
+    const detailLower = detail.toLowerCase();
     if (
       mutates &&
       response.status === 403 &&
       !retryingAfterCsrf &&
-      data?.detail?.toLowerCase().includes("csrf")
+      detailLower.includes("csrf")
     ) {
       await ensureCsrf(true);
       return apiRequest<T>(path, options, true);
     }
-    throw new ApiError(data?.detail || "Request failed.", response.status);
+    throw new ApiError(detail, response.status);
   }
 
   // Django rotates the CSRF token during login/register, so refresh before the
@@ -116,6 +122,13 @@ async function apiRequest<T>(
   }
 
   return data as T;
+}
+
+function assertLoginAttempts(data: unknown): LoginAttempt[] {
+  if (!Array.isArray(data)) {
+    throw new ApiError("Unexpected login attempts response.", 500);
+  }
+  return data as LoginAttempt[];
 }
 
 export const api = {
@@ -131,5 +144,5 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
   logout: () => apiRequest<void>("/api/logout/", { method: "POST" }),
-  attempts: () => apiRequest<LoginAttempt[]>("/api/attempts/"),
+  attempts: async () => assertLoginAttempts(await apiRequest<unknown>("/api/attempts/")),
 };

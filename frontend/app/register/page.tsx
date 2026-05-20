@@ -26,7 +26,7 @@ export default function RegisterPage() {
 
     try {
       await api.register(nextUsername, password);
-      router.push("/attempts");
+      window.location.assign("/attempts");
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -42,7 +42,10 @@ export default function RegisterPage() {
     <div className="centered-page">
       <main className="card">
         <h1>Create account</h1>
-        <p className="subtitle">Choose a username and password.</p>
+        <p className="subtitle">
+          Choose a username and password. Accounts are saved in the local database (
+          <code>db.sqlite3</code>); passwords are stored hashed, not as plain text.
+        </p>
 
         {error ? (
           <div className="alert-error" role="alert">

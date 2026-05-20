@@ -504,6 +504,129 @@ a {
   color: var(--danger-text);
 }
 
+.test-plan-pipeline {
+  margin: 1rem 0 0;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.test-plan-pipeline-running {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.test-plan-pipeline-completed {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+}
+
+.test-plan-pipeline-failed {
+  border-color: color-mix(in srgb, var(--fail) 40%, var(--border));
+}
+
+.test-plan-pipeline-header h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.test-plan-pipeline-summary {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.test-plan-pipeline-steps {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.test-plan-pipeline-step {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.65rem;
+  align-items: start;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface, var(--card));
+}
+
+.test-plan-pipeline-step-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.test-plan-pipeline-step-body {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.test-plan-pipeline-step-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.test-plan-pipeline-step-status {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.test-plan-pipeline-step-detail {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.test-plan-pipeline-step-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.test-plan-pipeline-step-active .test-plan-pipeline-step-index {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.test-plan-pipeline-step-active .test-plan-pipeline-step-status {
+  color: var(--accent);
+}
+
+.test-plan-pipeline-step-completed .test-plan-pipeline-step-status {
+  color: var(--success);
+}
+
+.test-plan-pipeline-step-completed .test-plan-pipeline-step-index {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 55%, var(--border));
+}
+
+.test-plan-pipeline-step-failed .test-plan-pipeline-step-status {
+  color: var(--fail);
+}
+
+.test-plan-pipeline-step-failed .test-plan-pipeline-step-index {
+  color: var(--fail);
+  border-color: color-mix(in srgb, var(--fail) 55%, var(--border));
+}
+
 .card-wide {
   max-width: 960px;
   width: 100%;

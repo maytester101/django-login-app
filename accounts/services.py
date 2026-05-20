@@ -70,7 +70,7 @@ def serialize_attempts(user):
         }
         for attempt in LoginAttempt.objects.filter(
             username__iexact=user.username
-        )
+        ).order_by("-timestamp")
     ]
 
 

@@ -25,7 +25,7 @@ export default function LoginPage() {
 
     try {
       await api.login(username, password);
-      router.push("/attempts");
+      window.location.assign("/attempts");
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);

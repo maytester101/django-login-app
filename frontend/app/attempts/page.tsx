@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, LoginAttempt, api } from "@/lib/api";
@@ -23,6 +24,8 @@ export default function AttemptsPage() {
     let active = true;
 
     async function load() {
+      setLoading(true);
+      setError("");
       try {
         const user = await api.me();
         const rows = await api.attempts();
@@ -35,11 +38,17 @@ export default function AttemptsPage() {
         if (!active) {
           return;
         }
-        if (err instanceof ApiError && err.status === 401) {
-          router.replace("/");
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setError(
+            "Session expired or not signed in. Use the same host you signed in with (e.g. http://localhost:3002, not 127.0.0.1).",
+          );
           return;
         }
-        setError("Could not load login attempts.");
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Could not load login attempts.",
+        );
       } finally {
         if (active) {
           setLoading(false);
@@ -47,9 +56,17 @@ export default function AttemptsPage() {
       }
     }
 
-    load();
+    void load();
+
+    function onVisible() {
+      if (document.visibilityState === "visible") {
+        void load();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router]);
 
@@ -87,6 +104,9 @@ export default function AttemptsPage() {
       {error ? (
         <div className="alert-error" role="alert">
           {error}
+          <p className="findings-count-note" style={{ marginTop: "0.5rem" }}>
+            <Link href="/">Return to sign in</Link>
+          </p>
         </div>
       ) : null}
 
