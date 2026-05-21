@@ -8,6 +8,23 @@ export type AuthUser = {
   username: string;
 };
 
+export type ChartPoint = {
+  label: string;
+  value: number;
+  tone?: "success" | "failed" | "neutral";
+};
+
+export type SavedChart = {
+  id: number | string;
+  title: string;
+  kind: "bar" | "pie" | "line";
+  grouping: "by-day" | "by-hour" | "by-outcome";
+  isPublic: boolean;
+  owner?: string;
+  points?: ChartPoint[];
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -145,4 +162,29 @@ export const api = {
     }),
   logout: () => apiRequest<void>("/api/logout/", { method: "POST" }),
   attempts: async () => assertLoginAttempts(await apiRequest<unknown>("/api/attempts/")),
+  charts: {
+    community: () => apiRequest<SavedChart[]>("/api/charts/community/"),
+    mine: () => apiRequest<SavedChart[]>("/api/charts/"),
+    public: () => apiRequest<SavedChart[]>("/api/charts/public/"),
+    create: (body: {
+      title: string;
+      kind: SavedChart["kind"];
+      grouping: SavedChart["grouping"];
+      isPublic: boolean;
+    }) =>
+      apiRequest<SavedChart>("/api/charts/", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (
+      id: number,
+      body: Partial<{ title: string; isPublic: boolean }>,
+    ) =>
+      apiRequest<SavedChart>(`/api/charts/${id}/`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    delete: (id: number) =>
+      apiRequest<void>(`/api/charts/${id}/`, { method: "DELETE" }),
+  },
 };

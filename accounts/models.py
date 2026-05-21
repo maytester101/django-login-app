@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -51,3 +52,35 @@ class TestRunReport(models.Model):
 
     def __str__(self) -> str:
         return f"{self.agent} {self.environment} {self.status} @ {self.created_at}"
+
+
+class UserChart(models.Model):
+    KIND_CHOICES = [
+        ("bar", "Bar"),
+        ("line", "Line"),
+        ("pie", "Pie"),
+    ]
+    GROUPING_CHOICES = [
+        ("by-day", "By day"),
+        ("by-hour", "By hour"),
+        ("by-outcome", "By outcome"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="charts",
+    )
+    title = models.CharField(max_length=200)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    grouping = models.CharField(max_length=20, choices=GROUPING_CHOICES)
+    is_public = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        visibility = "public" if self.is_public else "private"
+        return f"{self.title} ({self.user.username}, {visibility})"

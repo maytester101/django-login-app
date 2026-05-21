@@ -9,6 +9,10 @@ urlpatterns = [
     path("register/", api_views.register_api, name="api-register"),
     path("logout/", api_views.logout_api, name="api-logout"),
     path("attempts/", api_views.attempts_api, name="api-attempts"),
+    path("charts/", api_views.charts_api, name="api-charts"),
+    path("charts/public/", api_views.public_charts_api, name="api-public-charts"),
+    path("charts/community/", api_views.community_charts_api, name="api-community-charts"),
+    path("charts/<int:chart_id>/", api_views.chart_detail_api, name="api-chart-detail"),
     path(
         "agent-bug-report/",
         api_views.agent_bug_report_api,

@@ -1,10 +1,13 @@
+from collections import defaultdict
+from datetime import datetime, timezone
+
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from typing import Optional
 
-from .models import AgentBugReport, LoginAttempt, TestRunReport
+from .models import AgentBugReport, LoginAttempt, TestRunReport, UserChart
 
 User = get_user_model()
 
@@ -135,3 +138,105 @@ def list_test_run_reports(environment: Optional[str] = None):
     if environment:
         reports = reports.filter(environment=environment)
     return reports
+
+
+def build_chart_points(attempts: list[dict], grouping: str) -> list[dict]:
+    if grouping == "by-outcome":
+        success = sum(1 for attempt in attempts if attempt.get("success"))
+        failed = len(attempts) - success
+        return [
+            {"label": "Success", "value": success, "tone": "success"},
+            {"label": "Failed", "value": failed, "tone": "failed"},
+        ]
+
+    if grouping == "by-hour":
+        buckets = [
+            {"label": f"{hour:02d}:00", "value": 0, "tone": "neutral"}
+            for hour in range(24)
+        ]
+        for attempt in attempts:
+            timestamp = attempt.get("timestamp")
+            if not timestamp:
+                continue
+            parsed = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            hour = parsed.astimezone(timezone.utc).hour
+            buckets[hour]["value"] += 1
+        return buckets
+
+    by_day: dict[str, int] = defaultdict(int)
+    for attempt in attempts:
+        timestamp = attempt.get("timestamp")
+        if not timestamp:
+            by_day["Unknown"] += 1
+            continue
+        parsed = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
+        key = parsed.date().isoformat()
+        by_day[key] += 1
+    labels = sorted(by_day.keys())[-14:]
+    return [
+        {"label": label, "value": by_day[label], "tone": "neutral"}
+        for label in labels
+    ]
+
+
+def serialize_user_chart(chart: UserChart, *, include_points: bool = False) -> dict:
+    data = {
+        "id": chart.id,
+        "title": chart.title,
+        "kind": chart.kind,
+        "grouping": chart.grouping,
+        "isPublic": chart.is_public,
+        "owner": chart.user.username,
+        "createdAt": chart.created_at.isoformat(),
+    }
+    if include_points:
+        attempts = serialize_attempts(chart.user)
+        data["points"] = build_chart_points(attempts, chart.grouping)
+    return data
+
+
+def create_user_chart(*, user, title: str, kind: str, grouping: str, is_public: bool) -> UserChart:
+    return UserChart.objects.create(
+        user=user,
+        title=title.strip() or "Untitled chart",
+        kind=kind,
+        grouping=grouping,
+        is_public=is_public,
+    )
+
+
+def list_public_charts():
+    return UserChart.objects.filter(is_public=True).select_related("user")
+
+
+def list_community_charts() -> list[dict]:
+    attempts = [
+        {
+            "timestamp": attempt.timestamp.isoformat(),
+            "username": "",
+            "success": attempt.success,
+        }
+        for attempt in LoginAttempt.objects.all().order_by("-timestamp")[:10000]
+    ]
+    presets = [
+        ("All login attempts by day", "bar", "by-day"),
+        ("All login attempts by hour (UTC)", "bar", "by-hour"),
+        ("Success vs failed (all users)", "pie", "by-outcome"),
+    ]
+    charts: list[dict] = []
+    for index, (title, kind, grouping) in enumerate(presets):
+        charts.append(
+            {
+                "id": f"community-{index}",
+                "title": title,
+                "kind": kind,
+                "grouping": grouping,
+                "isPublic": True,
+                "owner": "Community",
+                "createdAt": "",
+                "points": build_chart_points(attempts, grouping),
+            }
+        )
+    return charts

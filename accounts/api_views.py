@@ -12,7 +12,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from . import services
-from .models import TestRunReport
+from .models import TestRunReport, UserChart
 
 logger = logging.getLogger("signin_app")
 
@@ -98,6 +98,74 @@ def logout_api(request):
 @permission_classes([IsAuthenticated])
 def attempts_api(request):
     return Response(services.serialize_attempts(request.user))
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def charts_api(request):
+    if request.method == "GET":
+        charts = UserChart.objects.filter(user=request.user)
+        return Response([services.serialize_user_chart(chart) for chart in charts])
+
+    title = str(request.data.get("title") or "").strip()
+    kind = str(request.data.get("kind") or "").strip()
+    grouping = str(request.data.get("grouping") or "").strip()
+    is_public = bool(request.data.get("isPublic", True))
+
+    valid_kinds = {choice[0] for choice in UserChart.KIND_CHOICES}
+    valid_groupings = {choice[0] for choice in UserChart.GROUPING_CHOICES}
+    if kind not in valid_kinds:
+        return Response({"detail": "Unknown chart type."}, status=status.HTTP_400_BAD_REQUEST)
+    if grouping not in valid_groupings:
+        return Response({"detail": "Unknown chart grouping."}, status=status.HTTP_400_BAD_REQUEST)
+
+    chart = services.create_user_chart(
+        user=request.user,
+        title=title,
+        kind=kind,
+        grouping=grouping,
+        is_public=is_public,
+    )
+    return Response(services.serialize_user_chart(chart), status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def public_charts_api(request):
+    charts = services.list_public_charts()
+    return Response(
+        [services.serialize_user_chart(chart, include_points=True) for chart in charts]
+    )
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def community_charts_api(request):
+    return Response(services.list_community_charts())
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsAuthenticated])
+def chart_detail_api(request, chart_id: int):
+    try:
+        chart = UserChart.objects.get(pk=chart_id, user=request.user)
+    except UserChart.DoesNotExist:
+        return Response({"detail": "Chart not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == "DELETE":
+        chart.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    if "isPublic" in request.data:
+        chart.is_public = bool(request.data.get("isPublic"))
+    if "title" in request.data:
+        title = str(request.data.get("title") or "").strip()
+        if title:
+            chart.title = title
+    chart.save()
+    return Response(services.serialize_user_chart(chart))
 
 
 @api_view(["GET"])

@@ -8,7 +8,10 @@ type NavSection = { title?: string; links: NavLink[] };
 
 const NAV_SECTIONS: NavSection[] = [
   {
-    links: [{ href: "/", label: "Login App" }],
+    links: [
+      { href: "/", label: "Login App" },
+      { href: "/charts", label: "Charts" },
+    ],
   },
   {
     title: "Testing Platform",
