@@ -457,3 +457,45 @@ All on production, all using throwaway-naming convention. Five from the first ru
 
 **Suggested fix:** Implement rate limiting on login attempts to prevent brute-force attacks.
 
+## OpenClaw round 4 — 2026-05-21-18-30-07
+
+**Model:** `ollama/qwen2.5:14b` (local Ollama; no cloud LLM)
+**Plan:** `qa/openclaw/test-sets/PLAN-004.json`
+**Transcript:** `qa/openclaw/runs/security-tester-2026-05-21-18-30-07.log`
+
+**Checks executed:** 2 (1 pass, 1 fail)
+
+### BUG-SEC-014 — CSRF protection is effective
+
+- **Severity:** Low
+- **Check:** `csrf-bypass`
+- **Status:** open
+
+**Description:** The CSRF protection mechanism correctly prevents requests without a valid token.
+
+**Expected:** Status code 403 and error message indicating CSRF failure
+
+**Actual:** Status code 403, body: {"detail":"CSRF Failed: CSRF cookie not set."}
+
+### BUG-SEC-015 — Session invalidation fails
+
+- **Severity:** High
+- **Check:** `session-invalidation`
+- **Status:** open
+
+**Description:** Logging out does not invalidate the server-side session, allowing further login attempts.
+
+**Expected:** Status code 204 and successful logout without authentication error
+
+**Actual:** Status code 403, body: {"detail":"Authentication credentials were not provided."}
+
+**Repro:**
+
+```
+1. Log in with a valid user.
+2. Send a POST request to /api/logout/ with CSRF token.
+3. Attempt another login immediately after logout.
+```
+
+**Suggested fix:** Ensure that the session is properly invalidated upon logout.
+

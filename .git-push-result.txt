@@ -1,0 +1,16 @@
+=== status ===
+## main...origin/main
+ M qa/specialists/security-tester/findings.md
+?? .git-push-result.txt
+?? .local-servers.log
+?? qa/docs/
+?? qa/openclaw/plans/PLAN-004-login-app.md
+?? scripts/git-push.sh
+?? scripts/start-local.sh
+=== diff stat ===
+ qa/specialists/security-tester/findings.md | 42 ++++++++++++++++++++++++++++++
+ 1 file changed, 42 insertions(+)
+=== log ===
+feddde8 Add public charts page with community aggregates and optional personal charts.
+1c6a478 Remove Test Analytics dashboard page and related QA viz wiring.
+7dbcd4b Fix local auth, API proxy, and attempts page data loading

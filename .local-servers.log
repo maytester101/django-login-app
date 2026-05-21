@@ -1,0 +1,28 @@
+Django already listening on :8000
+Next.js already listening on :3002
+--- health ---
+Django /api/csrf/: 200
+Next /: 200
+Done. Log: /Users/may/Projects/django-login-app/.local-servers.log
+
+> frontend@0.1.0 dev
+> next dev --turbopack --hostname 0.0.0.0 --port 3002
+
+   ▲ Next.js 15.5.18 (Turbopack)
+   - Local:        http://localhost:3002
+   - Network:      http://0.0.0.0:3002
+
+ ✓ Starting...
+ ✓ Ready in 693ms
+ ○ Compiling /charts ...
+ ✓ Compiled /charts in 933ms
+ HEAD /charts 200 in 1103ms
+ GET /charts 200 in 54ms
+ ⚠ Cross origin request detected from 127.0.0.1 to /_next/* resource. In a future major version of Next.js, you will need to explicitly configure "allowedDevOrigins" in next.config to allow this.
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+ ✓ Compiled / in 125ms
+ GET / 200 in 173ms
+ ✓ Compiled /favicon.ico in 78ms
+ GET /favicon.ico?favicon.0b3bf435.ico 200 in 351ms
+ GET /charts 200 in 49ms
+ GET /favicon.ico?favicon.0b3bf435.ico 200 in 227ms
