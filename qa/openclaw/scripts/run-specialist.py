@@ -41,9 +41,11 @@ from _oc import (  # noqa: E402
     REPO_ROOT,
     append_text,
     die,
+    django_url,
     extract_first_json,
     log,
     model_for_role,
+    next_url,
     ollama_chat,
     read_text_safe,
     session_timestamp,
@@ -62,12 +64,18 @@ SPECIALIST_PREFIX = {
     "exploratory-tester": "EXP",
 }
 
+DJANGO_CHECK_PATHS = """
+    /api/csrf/  /api/login/  /api/register/  /api/logout/
+    /api/me/    /api/attempts/  /
+"""
 
-CHECK_GENERATION_SYSTEM = """\
+
+def check_generation_system(specialist: str, *, prefix: str, playbook: str) -> str:
+    return f"""\
 You are the {specialist} for OpenClaw, a local-Ollama QA harness for the
 django-login-app. You read the specialist playbook and the charter slice
 assigned to you, and output a JSON array of concrete HTTP checks the
-deterministic runner can execute against http://127.0.0.1:8000.
+deterministic runner can execute against http://127.0.0.1:8000 (Django API).
 
 Rules:
 - Output STRICT JSON only. No prose. No markdown fences.
@@ -84,8 +92,7 @@ Rules:
     "expected_text"   string or null; substring that must appear in the response body
     "severity"        "Critical" | "High" | "Medium" | "Low"
 - Use ONLY paths from this set:
-    /api/csrf/  /api/login/  /api/register/  /api/logout/
-    /api/me/    /api/attempts/  /
+{DJANGO_CHECK_PATHS}
 - Any username in a body MUST start with "{prefix}" so OpenClaw never
   collides with accounts owned by other systems.
 - Do not propose checks that would require browser automation; this
@@ -434,8 +441,8 @@ def main() -> int:
     transcribe("charter slice", json.dumps(slice_checks, indent=2))
 
     # ---- Phase 4 step 1: model produces concrete checks ---------------
-    generation_system = CHECK_GENERATION_SYSTEM.format(
-        specialist=specialist,
+    generation_system = check_generation_system(
+        specialist,
         prefix=username_prefix(),
         playbook=playbook[:6000],
     )
@@ -494,7 +501,7 @@ def main() -> int:
         return 1
 
     # ---- Phase 4 step 2: execute ------------------------------------
-    base_url = "http://127.0.0.1:8000" if args.target == "django" else "http://localhost:3002"
+    base_url = django_url() if args.target == "django" else next_url()
     session = HttpSession(base_url=base_url)
     log(f"executing {len(executable)} check(s) against {base_url}")
     outcomes: list[dict] = []

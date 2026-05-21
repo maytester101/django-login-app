@@ -195,3 +195,33 @@ _(none yet)_
 | Decide on session-engine direction | May | BUG-SEC-001 fix requires a real call: move off `signed_cookies` (DB-backed sessions, 1 extra round-trip per request on Neon), or add a session-version revocation column. Architectural, not pure QA. |
 | Rotate `DJANGO_SECRET_KEY` after the session-engine fix lands | May | Existing signed cookies stay valid until the key changes. |
 | `pip-audit` / `safety` dependency scan | _security-tester (next dispatch)_ | Not done this run. |
+
+---
+
+<!-- openclaw:index-start -->
+
+## OpenClaw — auto-generated index
+
+_This block is written by `qa/openclaw/scripts/synthesize.py`. Do not edit by hand;_
+_change the per-specialist findings files instead and re-run the script._
+
+_Last generated: 2026-05-21-15-49-53_
+
+| Specialist | Prefix | Open | In-progress | Fixed | Verified | Won't-fix |
+|---|---|---:|---:|---:|---:|---:|
+| `api-tester` | `BUG-API-NNN` | 10 | 0 | 0 | 0 | 0 |
+| `security-tester` | `BUG-SEC-NNN` | 10 | 0 | 0 | 0 | 0 |
+| `ui-tester` | `BUG-UI-NNN` | 4 | 0 | 0 | 0 | 0 |
+| `data-tester` | `BUG-DATA-NNN` | 3 | 0 | 0 | 0 | 0 |
+| `exploratory-tester` | `BUG-EXP-NNN` | 2 | 0 | 0 | 0 | 0 |
+| **Total** | | **29** | **0** | **0** | **0** | **0** |
+
+### Recent OpenClaw rounds
+
+- round 3 — 2026-05-21-15-48-33 (latest write by `exploratory-tester`)
+- round 3 — 2026-05-21-15-37-15 (latest write by `data-tester`)
+- round 3 — 2026-05-21-14-19-38 (latest write by `ui-tester`)
+- round 3 — 2026-05-21-14-17-53 (latest write by `security-tester`)
+- round 3 — 2026-05-21-14-15-43 (latest write by `api-tester`)
+
+<!-- openclaw:index-end -->

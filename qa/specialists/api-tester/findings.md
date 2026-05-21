@@ -418,3 +418,72 @@ All prefixed `qa-api-1778950827-`:
 - **Headline:** BUG-API-001 (CSRF off) is the single highest-impact finding. Fixing it also makes BUG-API-006 (CSRF_TRUSTED_ORIGINS missing) actually matter end-to-end; right now BUG-API-006 only affects `/api/logout/` because that's the only authenticated POST. Order of operations matters when fixing.
 - **Database bloat:** the `LoginAttempt` table now has 167 rows, ~98% QA noise. Cleanup query at the bottom of `qa/findings.md`.
 - **Compared to this morning's run:** new findings this round are BUG-API-006 (CSRF_TRUSTED_ORIGINS — surfaced by today's switch to `-web` as the public hostname) and a tightened reading of BUG-API-003 (NUL byte + length both produce the same 500 HTML path). Everything else is consistent with the 08:40 run.
+## OpenClaw round 3 — 2026-05-21-14-15-43
+
+**Model:** `ollama/qwen2.5:14b` (local Ollama; no cloud LLM)
+**Plan:** `qa/openclaw/test-sets/PLAN-003.json`
+**Transcript:** `qa/openclaw/runs/api-tester-2026-05-21-14-15-43.log`
+
+**Checks executed:** 3 (0 pass, 3 fail)
+
+### BUG-API-011 — Logout endpoint returns 403 instead of 204
+
+- **Severity:** Critical
+- **Check:** `validate-logout-invalidation`
+- **Status:** open
+
+**Description:** The logout endpoint is returning a 403 status code with CSRF failure message.
+
+**Expected:** Status: 204, No Content
+
+**Actual:** Status: 403, Body: {"detail":"CSRF Failed: CSRF cookie not set."}
+
+**Repro:**
+
+```
+1. Log in to the application.
+2. Send a POST request to /api/logout/ with the session cookie.
+```
+
+**Suggested fix:** Ensure that the logout endpoint properly invalidates the session and does not enforce CSRF.
+
+### BUG-API-012 — CSRF enforcement on login returns incorrect error message
+
+- **Severity:** High
+- **Check:** `check-csrf-enforcement-login`
+- **Status:** open
+
+**Description:** The login endpoint is returning a JSON formatted error instead of plain text.
+
+**Expected:** Status: 403, Body: CSRF verification failed.
+
+**Actual:** Status: 403, Body: {"detail":"CSRF Failed: CSRF cookie not set."}
+
+**Repro:**
+
+```
+1. Send a POST request to /api/login/ without setting the CSRF token.
+```
+
+**Suggested fix:** Ensure that the login endpoint returns plain text error messages for CSRF failures.
+
+### BUG-API-013 — CSRF enforcement on register returns incorrect error message
+
+- **Severity:** High
+- **Check:** `check-csrf-enforcement-register`
+- **Status:** open
+
+**Description:** The register endpoint is returning a JSON formatted error instead of plain text.
+
+**Expected:** Status: 403, Body: CSRF verification failed.
+
+**Actual:** Status: 403, Body: {"detail":"CSRF Failed: CSRF cookie not set."}
+
+**Repro:**
+
+```
+1. Send a POST request to /api/register/ without setting the CSRF token.
+```
+
+**Suggested fix:** Ensure that the register endpoint returns plain text error messages for CSRF failures.
+

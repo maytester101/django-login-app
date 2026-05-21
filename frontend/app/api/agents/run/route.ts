@@ -30,7 +30,6 @@ const TEST_CASES_BY_AGENT: Record<string, string[]> = {
   "C-UI": [
     "ui-page-sign-in",
     "ui-page-register",
-    "ui-page-testing-dashboard",
     "ui-page-testing-reports",
     "ui-page-test-plans",
     "ui-invalid-login-error",
@@ -376,7 +375,6 @@ function readNumber(value: JsonValue | undefined): number | null {
 function inferGeneratedPagePath(testCase: { id: string; label: string; expected: string }): string {
   const text = `${testCase.id} ${testCase.label} ${testCase.expected}`.toLowerCase();
   if (text.includes("register") || text.includes("registration")) return "/register";
-  if (text.includes("dashboard")) return "/testing-dashboard";
   if (text.includes("report")) return "/testing-reports";
   if (text.includes("plan")) return "/test-plans";
   if (text.includes("suite")) return "/test-suites";
@@ -388,7 +386,6 @@ function inferGeneratedPagePath(testCase: { id: string; label: string; expected:
 function inferExpectedText(path: string, fallback: string): string {
   if (path === "/") return "Sign in";
   if (path === "/register") return "Create account";
-  if (path === "/testing-dashboard") return "Test Analytics";
   if (path === "/testing-reports") return "Testing reports";
   if (path === "/test-plans") return "Create Test Plans";
   if (path === "/test-suites") return "Test Suites";
@@ -720,7 +717,6 @@ async function runUiTests(
   for (const [id, path, expectedText] of [
     ["ui-page-sign-in", "/", "Sign in"],
     ["ui-page-register", "/register", "Create account"],
-    ["ui-page-testing-dashboard", "/testing-dashboard", "Test Analytics"],
     ["ui-page-test-suites", "/test-suites", "Test Suites"],
     ["ui-page-testing-reports", "/testing-reports", "Testing reports"],
     ["ui-page-test-plans", "/test-plans", "Create Test Plans"],

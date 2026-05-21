@@ -13,7 +13,6 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "Testing Platform",
     links: [
-      { href: "/testing-dashboard", label: "Test Analytics" },
       { href: "/test-plans", label: "Create Test Plans & Test Cases" },
       { href: "/test-suites", label: "Test Suites" },
       { href: "/test-runs", label: "Test Runs" },
@@ -26,6 +25,7 @@ const NAV_SECTIONS: NavSection[] = [
     links: [
       { href: "/openclaw", label: "OpenClaw Runner" },
       { href: "/openclaw/reports", label: "OpenClaw Reports" },
+      { href: "/openclaw/findings", label: "QA Findings" },
       { href: "/openclaw/docs", label: "Documentation" },
       { href: "/openclaw/models", label: "OpenClaw config" },
     ],

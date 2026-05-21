@@ -417,11 +417,6 @@ export const TEST_CASE_BLUEPRINTS: Record<string, TestCaseBlueprint> = {
   // C-UI page renders
   "ui-page-sign-in": uiPageBlueprint("ui-page-sign-in", "/", "Sign in"),
   "ui-page-register": uiPageBlueprint("ui-page-register", "/register", "Create account"),
-  "ui-page-testing-dashboard": uiPageBlueprint(
-    "ui-page-testing-dashboard",
-    "/testing-dashboard",
-    "Test Analytics",
-  ),
   "ui-page-test-suites": uiPageBlueprint("ui-page-test-suites", "/test-suites", "Test Suites"),
   "ui-page-testing-reports": uiPageBlueprint(
     "ui-page-testing-reports",

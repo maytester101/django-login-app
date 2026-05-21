@@ -122,20 +122,12 @@ const RUNNABLE_TEST_CASES: RunnableTestCase[] = [
     fileName: "02-ui-page-register.json",
   },
   {
-    id: "ui-page-testing-dashboard",
-    runnableId: "ui-page-testing-dashboard",
-    agent: "C-UI",
-    label: "UI Test Analytics renders",
-    priority: "Low",
-    fileName: "03-ui-page-testing-dashboard.json",
-  },
-  {
     id: "ui-page-testing-reports",
     runnableId: "ui-page-testing-reports",
     agent: "C-UI",
     label: "UI Testing reports renders",
     priority: "Low",
-    fileName: "04-ui-page-testing-reports.json",
+    fileName: "03-ui-page-testing-reports.json",
   },
   {
     id: "ui-page-test-plans",

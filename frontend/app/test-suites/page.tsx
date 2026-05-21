@@ -58,7 +58,6 @@ const RUNNABLE_TEST_CASE_IDS = new Set([
   "api-attempts-isolated",
   "ui-page-sign-in",
   "ui-page-register",
-  "ui-page-testing-dashboard",
   "ui-page-testing-reports",
   "ui-page-test-plans",
   "ui-invalid-login-error",
@@ -71,7 +70,6 @@ const RUNNABLE_TEST_CASE_IDS = new Set([
 function inferGeneratedPagePath(testCase: { id: string; label: string; expected: string }): string {
   const text = `${testCase.id} ${testCase.label} ${testCase.expected}`.toLowerCase();
   if (text.includes("register") || text.includes("registration")) return "/register";
-  if (text.includes("dashboard")) return "/testing-dashboard";
   if (text.includes("report")) return "/testing-reports";
   if (text.includes("plan")) return "/test-plans";
   if (text.includes("suite")) return "/test-suites";
