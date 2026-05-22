@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   type ChartGrouping,
@@ -8,12 +7,10 @@ import {
   type ChartPoint,
   type SavedChart,
   buildChartPoints,
-  chartMaxValue,
   defaultChartTitle,
-  linePolyline,
-  pieGradient,
 } from "@/lib/chart-data";
 import { ApiError, LoginAttempt, api } from "@/lib/api";
+import InteractiveChart from "./InteractiveChart";
 
 function groupingLabel(grouping: ChartGrouping): string {
   if (grouping === "by-day") {
@@ -27,85 +24,6 @@ function groupingLabel(grouping: ChartGrouping): string {
 
 function isUserChartId(id: number | string): id is number {
   return typeof id === "number";
-}
-
-function ChartPreview({ points, kind }: { points: ChartPoint[]; kind: ChartKind }) {
-  const max = chartMaxValue(points);
-  const total = points.reduce((sum, p) => sum + p.value, 0);
-
-  if (total === 0) {
-    return <p className="user-chart-empty">No data for this chart yet.</p>;
-  }
-
-  if (kind === "pie") {
-    return (
-      <div className="user-chart-pie-wrap">
-        <div
-          className="user-chart-pie"
-          style={{ background: pieGradient(points) }}
-          role="img"
-          aria-label="Pie chart"
-        />
-        <ul className="user-chart-legend">
-          {points.map((point) => (
-            <li
-              key={point.label}
-              className={`user-chart-legend-item user-chart-legend-${point.tone ?? "neutral"}`}
-            >
-              <span>{point.label}</span>
-              <strong>{point.value}</strong>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-
-  if (kind === "line") {
-    const width = Math.max(280, points.length * 36);
-    const height = 160;
-    return (
-      <div className="user-chart-line-wrap">
-        <svg
-          className="user-chart-line"
-          viewBox={`0 0 ${width} ${height}`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label="Line chart"
-        >
-          <polyline
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-            points={linePolyline(points, width, height)}
-          />
-        </svg>
-        <div className="user-chart-line-labels">
-          {points.map((point) => (
-            <span key={point.label}>{point.label}</span>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="user-chart-bars" role="img" aria-label="Bar chart">
-      {points.map((point) => (
-        <div className="user-chart-bar-group" key={point.label}>
-          <div className="user-chart-bar-track">
-            <div
-              className={`user-chart-bar-fill user-chart-bar-${point.tone ?? "neutral"}`}
-              style={{ height: `${(point.value / max) * 100}%` }}
-            />
-          </div>
-          <span className="user-chart-bar-value">{point.value}</span>
-          <span className="user-chart-bar-label">{point.label}</span>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function ChartCard({
@@ -160,7 +78,7 @@ function ChartCard({
           </div>
         ) : null}
       </header>
-      <ChartPreview kind={chart.kind} points={points} />
+      <InteractiveChart kind={chart.kind} points={points} />
     </article>
   );
 }
@@ -458,12 +376,7 @@ export default function ChartsClient() {
             )}
           </section>
         </>
-      ) : (
-        <p className="subtitle user-chart-signin-hint">
-          Optional: <Link href="/">sign in</Link> to create charts from your own login
-          attempt history.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

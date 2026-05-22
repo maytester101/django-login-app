@@ -4,7 +4,7 @@ description: >
   Use this skill when acting as QA manager for the django-login-app project.
   Trigger on requests to plan, prioritize, dispatch, or review QA work; to
   triage bugs; to author or update test plans, strategies, or findings; to
-  decide which specialist (api-tester, security-tester, ui-tester, etc.) to
+  decide which specialist (api-tester, security-tester, ui-tester, charts-tester, etc.) to
   invoke; and to communicate QA status to the project owner. Also trigger
   when reviewing pull requests with a quality lens or deciding release
   readiness for this auth app.
@@ -106,6 +106,7 @@ spawn an isolated subagent and pass the specialist's brief as the task.
 | `ui-tester` ✅ | `qa/specialists/ui-tester/SKILL.md` | `ollama/qwen2.5:14b` | `frontend/` changes; cross-origin cookie behavior; verifying API-fix flows in a real browser |
 | `data-tester` ✅ | `qa/specialists/data-tester/SKILL.md` | `ollama/qwen2.5:14b` | Model or migration changes; data integrity questions; SQLite-vs-Neon parity |
 | `exploratory-tester` ✅ | `qa/specialists/exploratory-tester/SKILL.md` | `ollama/qwen2.5:14b` | High-risk releases; bug-class follow-ups; "try to break it" mode |
+| `charts-tester` ✅ | `qa/specialists/charts-tester/SKILL.md` | `ollama/qwen2.5:14b` | `/charts` page, `/api/charts/*`, public gallery, chart CRUD, interactive previews |
 
 **Model policy: local Ollama only.** Every role in this workflow —
 manager and every specialist — runs against the local Ollama daemon at

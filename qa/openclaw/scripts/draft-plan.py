@@ -45,6 +45,7 @@ SPECIALISTS = (
     "ui-tester",
     "data-tester",
     "exploratory-tester",
+    "charts-tester",
 )
 
 SYSTEM_TEMPLATE = """\
@@ -120,7 +121,8 @@ Rules:
   check for it.
 - Keep "scope" to actual paths from the django-login-app:
   /api/csrf/, /api/login/, /api/register/, /api/logout/, /api/me/,
-  /api/attempts/, /, /register, /attempts
+  /api/attempts/, /api/charts/, /api/charts/public/, /api/charts/community/,
+  /, /register, /attempts, /charts
 - Output ONLY the JSON object. No prose. No markdown fences.
 """
 

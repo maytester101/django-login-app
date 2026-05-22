@@ -103,16 +103,89 @@ export function pieGradient(points: ChartPoint[]): string {
   return stops.length ? `conic-gradient(${stops.join(", ")})` : "conic-gradient(var(--border) 0deg 360deg)";
 }
 
-export function linePolyline(points: ChartPoint[], width: number, height: number): string {
+export function pointColor(tone?: ChartPoint["tone"]): string {
+  if (tone === "success") {
+    return "var(--success)";
+  }
+  if (tone === "failed") {
+    return "var(--fail)";
+  }
+  return "var(--accent)";
+}
+
+export function linePointCoords(
+  points: ChartPoint[],
+  width: number,
+  height: number,
+): Array<ChartPoint & { x: number; y: number }> {
   if (points.length === 0) {
-    return "";
+    return [];
   }
   const max = chartMaxValue(points);
   const step = points.length > 1 ? width / (points.length - 1) : 0;
-  const coords = points.map((point, index) => {
+  return points.map((point, index) => {
     const x = points.length > 1 ? index * step : width / 2;
     const y = height - (point.value / max) * (height - 8) - 4;
-    return `${x},${y}`;
+    return { ...point, x, y };
   });
-  return coords.join(" ");
+}
+
+export function linePolyline(points: ChartPoint[], width: number, height: number): string {
+  return linePointCoords(points, width, height)
+    .map((point) => `${point.x},${point.y}`)
+    .join(" ");
+}
+
+export type PieSlice = ChartPoint & {
+  path: string;
+  percent: number;
+};
+
+function polarToCartesian(
+  cx: number,
+  cy: number,
+  radius: number,
+  angleDegrees: number,
+): { x: number; y: number } {
+  const radians = ((angleDegrees - 90) * Math.PI) / 180;
+  return {
+    x: cx + radius * Math.cos(radians),
+    y: cy + radius * Math.sin(radians),
+  };
+}
+
+export function pieSlices(
+  points: ChartPoint[],
+  cx: number,
+  cy: number,
+  radius: number,
+): PieSlice[] {
+  const total = points.reduce((sum, point) => sum + point.value, 0);
+  if (total === 0) {
+    return [];
+  }
+  let cursor = 0;
+  const slices: PieSlice[] = [];
+  for (const point of points) {
+    if (point.value <= 0) {
+      continue;
+    }
+    const sliceAngle = (point.value / total) * 360;
+    const start = polarToCartesian(cx, cy, radius, cursor);
+    const end = polarToCartesian(cx, cy, radius, cursor + sliceAngle);
+    const largeArc = sliceAngle > 180 ? 1 : 0;
+    const path = [
+      `M ${cx} ${cy}`,
+      `L ${start.x} ${start.y}`,
+      `A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y}`,
+      "Z",
+    ].join(" ");
+    slices.push({
+      ...point,
+      path,
+      percent: Math.round((point.value / total) * 1000) / 10,
+    });
+    cursor += sliceAngle;
+  }
+  return slices;
 }

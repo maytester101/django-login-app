@@ -28,11 +28,17 @@ const DEFAULT_AGENT_CONFIGS: Record<string, AgentConfig> = {
   },
 };
 
+type AgentPage = {
+  path: string;
+  name: string;
+};
+
 type AgentConfig = {
   name: string;
   model: string;
   role: string;
   scope?: string[];
+  pages?: AgentPage[];
 };
 
 type JsonValue =
@@ -117,15 +123,19 @@ async function loadAgentConfig(repoRoot: string, agent: string): Promise<AgentCo
 
 function buildTestCasePrompt(agent: string, config: AgentConfig): string {
   const scope = config.scope?.length ? config.scope.join(", ") : "login app testing";
+  const pages = config.pages?.length
+    ? config.pages.map((page) => `${page.path} (${page.name})`).join(", ")
+    : "/, /register, /attempts";
   return [
     `You are ${agent}, a ${config.role} for a Django and Next.js login application.`,
     "Create suggested new test cases only. Do not execute tests and do not suggest code changes.",
-    "The app has a Next.js frontend and Django JSON API for registration, login, logout, current user, CSRF, and login attempts.",
+    "The app has a Next.js frontend and Django JSON API for registration, login, logout, current user, CSRF, login attempts, and user charts.",
     "Focus on useful new cases for local testing that a QA engineer could later convert into executable checks.",
     "",
     "Local targets:",
     "- Web: http://localhost:3002",
     "- API: http://127.0.0.1:8000",
+    `Pages to cover: ${pages}`,
     `Testing scope: ${scope}`,
     "",
     "Return Markdown with 5 to 8 test cases. For each test case include:",

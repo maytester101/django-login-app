@@ -29,6 +29,7 @@ SPECIALIST_PREFIX = {
     "ui-tester": "UI",
     "data-tester": "DATA",
     "exploratory-tester": "EXP",
+    "charts-tester": "CHARTS",
 }
 
 

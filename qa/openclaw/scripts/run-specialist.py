@@ -62,6 +62,7 @@ SPECIALIST_PREFIX = {
     "ui-tester": "UI",
     "data-tester": "DATA",
     "exploratory-tester": "EXP",
+    "charts-tester": "CHARTS",
 }
 
 DJANGO_CHECK_PATHS = """
@@ -69,13 +70,31 @@ DJANGO_CHECK_PATHS = """
     /api/me/    /api/attempts/  /
 """
 
+CHARTS_CHECK_PATHS = """
+    /api/charts/  /api/charts/public/  /api/charts/community/
+    /charts
+"""
 
-def check_generation_system(specialist: str, *, prefix: str, playbook: str) -> str:
+
+def allowed_check_paths(specialist: str) -> str:
+    if specialist == "charts-tester":
+        return DJANGO_CHECK_PATHS + CHARTS_CHECK_PATHS
+    return DJANGO_CHECK_PATHS
+
+
+def check_generation_system(
+    specialist: str,
+    *,
+    prefix: str,
+    playbook: str,
+    base_url: str,
+) -> str:
+    path_allowlist = allowed_check_paths(specialist)
     return f"""\
 You are the {specialist} for OpenClaw, a local-Ollama QA harness for the
 django-login-app. You read the specialist playbook and the charter slice
 assigned to you, and output a JSON array of concrete HTTP checks the
-deterministic runner can execute against http://127.0.0.1:8000 (Django API).
+deterministic runner can execute against {base_url}.
 
 Rules:
 - Output STRICT JSON only. No prose. No markdown fences.
@@ -92,7 +111,7 @@ Rules:
     "expected_text"   string or null; substring that must appear in the response body
     "severity"        "Critical" | "High" | "Medium" | "Low"
 - Use ONLY paths from this set:
-{DJANGO_CHECK_PATHS}
+{path_allowlist}
 - Any username in a body MUST start with "{prefix}" so OpenClaw never
   collides with accounts owned by other systems.
 - Do not propose checks that would require browser automation; this
@@ -165,8 +184,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--target",
         choices=("django", "next"),
-        default="django",
-        help="Base URL to send HTTP checks to (default: django -> 8000).",
+        default=None,
+        help="Base URL to send HTTP checks to (default: next for charts-tester, else django).",
     )
     parser.add_argument("--max-checks", type=int, default=6)
     parser.add_argument("--timeout", type=float, default=600.0)
@@ -401,6 +420,8 @@ def render_findings_section(
 def main() -> int:
     args = parse_args()
     specialist = args.specialist
+    if args.target is None:
+        args.target = "next" if specialist == "charts-tester" else "django"
 
     try:
         model = args.model or model_for_role(specialist)
@@ -441,10 +462,12 @@ def main() -> int:
     transcribe("charter slice", json.dumps(slice_checks, indent=2))
 
     # ---- Phase 4 step 1: model produces concrete checks ---------------
+    base_url = django_url() if args.target == "django" else next_url()
     generation_system = check_generation_system(
         specialist,
         prefix=username_prefix(),
         playbook=playbook[:6000],
+        base_url=base_url,
     )
     generation_user = CHECK_GENERATION_USER.format(
         slice_json=json.dumps(slice_checks, indent=2),
@@ -501,7 +524,6 @@ def main() -> int:
         return 1
 
     # ---- Phase 4 step 2: execute ------------------------------------
-    base_url = django_url() if args.target == "django" else next_url()
     session = HttpSession(base_url=base_url)
     log(f"executing {len(executable)} check(s) against {base_url}")
     outcomes: list[dict] = []

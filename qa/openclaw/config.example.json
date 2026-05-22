@@ -7,9 +7,10 @@
     "manager": "qwen2.5:14b",
     "api-tester": "qwen2.5:14b",
     "security-tester": "qwen2.5:14b",
-    "ui-tester": "gpt-oss:20b",
+    "ui-tester": "qwen2.5:14b",
     "data-tester": "qwen2.5:14b",
-    "exploratory-tester": "mistral:7b"
+    "exploratory-tester": "mistral:7b",
+    "charts-tester": "qwen2.5:14b"
   },
   "options": {
     "temperature": 0.2,

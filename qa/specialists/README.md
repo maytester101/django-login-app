@@ -20,6 +20,7 @@ and how to dispatch them.
 | `ui-tester` | ✅ [`ui-tester/SKILL.md`](ui-tester/SKILL.md) | `ollama/qwen2.5:14b` | End-to-end browser flows with Playwright; happy paths, error states, cross-origin cookie behavior |
 | `data-tester` | ✅ [`data-tester/SKILL.md`](data-tester/SKILL.md) | `ollama/qwen2.5:14b` | Schema integrity, migration safety, login-attempt logging fidelity, SQLite vs Neon parity |
 | `exploratory-tester` | ✅ [`exploratory-tester/SKILL.md`](exploratory-tester/SKILL.md) | `ollama/qwen2.5:14b` | Free-form "try to break it" sessions for high-risk releases and bug-class follow-ups |
+| `charts-tester` | ✅ [`charts-tester/SKILL.md`](charts-tester/SKILL.md) | `ollama/qwen2.5:14b` | `/charts` page, chart APIs, public gallery, and authenticated chart CRUD |
 
 **Model policy: local Ollama only.** Every specialist runs against the
 local Ollama daemon at `http://127.0.0.1:11434`. Default model is
@@ -48,6 +49,7 @@ exists in each specialist directory; the first dispatch overwrites it.
 - `qa/specialists/ui-tester/findings.md`          (IDs: `BUG-UI-NNN`)   — placeholder, no runs yet
 - `qa/specialists/data-tester/findings.md`        (IDs: `BUG-DATA-NNN`) — placeholder, no runs yet
 - `qa/specialists/exploratory-tester/findings.md` (IDs: `BUG-EXP-NNN`)  — placeholder, no runs yet
+- `qa/specialists/charts-tester/findings.md`     (IDs: `BUG-CHARTS-NNN`) — placeholder, no runs yet
 
 Specialists write **only** to their own file. The manager (Q) maintains
 the top-level `qa/findings.md` as an **index** plus a "manager-direct"

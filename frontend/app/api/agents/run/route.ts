@@ -37,6 +37,11 @@ const TEST_CASES_BY_AGENT: Record<string, string[]> = {
     "ui-duplicate-username-error",
     "ui-attempts-data",
     "ui-logout-flow",
+    "ui-page-charts",
+    "api-charts-public",
+    "api-charts-community",
+    "api-charts-requires-auth",
+    "api-charts-create",
   ],
 };
 const DEFAULT_AGENT_CONFIGS: Record<string, AgentConfig> = {
@@ -379,6 +384,7 @@ function inferGeneratedPagePath(testCase: { id: string; label: string; expected:
   if (text.includes("plan")) return "/test-plans";
   if (text.includes("suite")) return "/test-suites";
   if (text.includes("run")) return "/test-runs";
+  if (text.includes("chart")) return "/charts";
   if (text.includes("sign") || text.includes("login")) return "/";
   return "";
 }
@@ -386,6 +392,7 @@ function inferGeneratedPagePath(testCase: { id: string; label: string; expected:
 function inferExpectedText(path: string, fallback: string): string {
   if (path === "/") return "Sign in";
   if (path === "/register") return "Create account";
+  if (path === "/charts") return "Charts";
   if (path === "/testing-reports") return "Testing reports";
   if (path === "/test-plans") return "Create Test Plans";
   if (path === "/test-suites") return "Test Suites";
@@ -463,6 +470,18 @@ function formatResults(
   return trimOutput(lines.join("\n"));
 }
 
+function getLocalWebOrigin(request: NextRequest): string {
+  const host = request.headers.get("host") || "";
+  if (
+    host.startsWith("localhost:") ||
+    host.startsWith("127.0.0.1:") ||
+    host.startsWith("[::1]:")
+  ) {
+    return `http://${host}`;
+  }
+  return request.nextUrl.origin.replace("0.0.0.0", "127.0.0.1");
+}
+
 function getTargets(target: TargetEnvironment, request: NextRequest): RunnerTargets {
   if (target === "production") {
     return {
@@ -471,10 +490,11 @@ function getTargets(target: TargetEnvironment, request: NextRequest): RunnerTarg
       webOrigin: "https://django-login-web.vercel.app",
     };
   }
+  const webOrigin = getLocalWebOrigin(request);
   return {
     apiBase: "http://127.0.0.1:8000",
-    webBase: request.nextUrl.origin,
-    webOrigin: request.nextUrl.origin,
+    webBase: webOrigin,
+    webOrigin,
   };
 }
 
@@ -720,6 +740,7 @@ async function runUiTests(
     ["ui-page-test-suites", "/test-suites", "Test Suites"],
     ["ui-page-testing-reports", "/testing-reports", "Testing reports"],
     ["ui-page-test-plans", "/test-plans", "Create Test Plans"],
+    ["ui-page-charts", "/charts", "Charts"],
   ] as const) {
     const response = await fetchText(`${targets.webBase}${path}`);
     recordSelected(
@@ -733,11 +754,42 @@ async function runUiTests(
   }
 
   const session = new TestSession(targets.apiBase, targets.webOrigin);
+  const anonymousSession = new TestSession(targets.apiBase, targets.webOrigin);
   const username = `qa-c-ui-${Date.now()}`;
   const password = "Ui-pass-12345";
 
+  let response = await anonymousSession.request("GET", "/api/charts/");
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-charts-requires-auth",
+    "authenticated charts list requires session",
+    response.status === 401 || response.status === 403,
+    `status=${response.status}`,
+  );
+
+  response = await anonymousSession.request("GET", "/api/charts/public/");
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-charts-public",
+    "public charts list is available without auth",
+    response.status === 200 && Array.isArray(response.json),
+    `status=${response.status}`,
+  );
+
+  response = await anonymousSession.request("GET", "/api/charts/community/");
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-charts-community",
+    "community charts aggregate is available without auth",
+    response.status === 200 && Array.isArray(response.json),
+    `status=${response.status}`,
+  );
+
   await session.refreshCsrf();
-  let response = await session.request(
+  response = await session.request(
     "POST",
     "/api/login/",
     { username: "qa-c-ui-no-such-user", password: "bad" },
@@ -792,6 +844,27 @@ async function runUiTests(
     "attempts data available for UI table",
     response.status === 200 && Array.isArray(response.json) && response.json.length >= 1,
     `status=${response.status} count=${Array.isArray(response.json) ? response.json.length : 0}`,
+  );
+
+  await session.refreshCsrf();
+  response = await session.request(
+    "POST",
+    "/api/charts/",
+    {
+      title: `QA chart ${username}`,
+      kind: "bar",
+      grouping: "by-outcome",
+      isPublic: true,
+    },
+    { csrf: true },
+  );
+  recordSelected(
+    results,
+    selectedTestCases,
+    "api-charts-create",
+    "authenticated user can create a chart",
+    response.status === 201 && isObject(response.json) && Boolean(readString(response.json.title)),
+    `status=${response.status}`,
   );
 
   await session.refreshCsrf();

@@ -60,6 +60,11 @@ const RUNNABLE_TEST_CASE_IDS = new Set([
   "ui-page-register",
   "ui-page-testing-reports",
   "ui-page-test-plans",
+  "ui-page-charts",
+  "api-charts-public",
+  "api-charts-community",
+  "api-charts-requires-auth",
+  "api-charts-create",
   "ui-invalid-login-error",
   "ui-register-user",
   "ui-duplicate-username-error",
@@ -74,6 +79,7 @@ function inferGeneratedPagePath(testCase: { id: string; label: string; expected:
   if (text.includes("plan")) return "/test-plans";
   if (text.includes("suite")) return "/test-suites";
   if (text.includes("run")) return "/test-runs";
+  if (text.includes("chart")) return "/charts";
   if (text.includes("sign") || text.includes("login")) return "/";
   return "";
 }

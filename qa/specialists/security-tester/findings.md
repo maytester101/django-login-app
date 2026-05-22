@@ -499,3 +499,72 @@ All on production, all using throwaway-naming convention. Five from the first ru
 
 **Suggested fix:** Ensure that the session is properly invalidated upon logout.
 
+## OpenClaw round 6 — 2026-05-22-08-31-57
+
+**Model:** `ollama/qwen2.5:14b` (local Ollama; no cloud LLM)
+**Plan:** `qa/openclaw/test-sets/PLAN-006.json`
+**Transcript:** `qa/openclaw/runs/security-tester-2026-05-22-08-31-57.log`
+
+**Checks executed:** 3 (0 pass, 3 fail)
+
+### BUG-SEC-016 — Logout CSRF Protection Failure
+
+- **Severity:** Critical
+- **Check:** `validate-logout-session-invalidation`
+- **Status:** open
+
+**Description:** Logging out fails due to missing CSRF token, indicating a potential bypass if an attacker can force a logout request.
+
+**Expected:** Status 204 with no content
+
+**Actual:** Status 403 with detail 'CSRF Failed: CSRF cookie not set.'
+
+**Repro:**
+
+```
+1. Log in to the application.
+2. Send a POST request to /api/logout/ without setting the X-CSRFToken header.
+```
+
+**Suggested fix:** Ensure logout endpoint enforces CSRF protection and requires a valid CSRF token.
+
+### BUG-SEC-017 — Registration Case Sensitivity Failure
+
+- **Severity:** High
+- **Check:** `check-registration-case-sensitivity`
+- **Status:** open
+
+**Description:** Registration fails due to missing CSRF token, indicating potential case sensitivity issues or CSRF bypass.
+
+**Expected:** Status 201 with new user creation
+
+**Actual:** Status 403 with detail 'CSRF Failed: CSRF cookie not set.'
+
+**Repro:**
+
+```
+1. Send a POST request to /api/register/ without setting the X-CSRFToken header.
+```
+
+**Suggested fix:** Ensure registration endpoint enforces proper case sensitivity and requires a valid CSRF token.
+
+### BUG-SEC-018 — Login Case Sensitivity Failure
+
+- **Severity:** High
+- **Check:** `check-login-case-sensitivity`
+- **Status:** open
+
+**Description:** Login fails due to missing CSRF token, indicating potential case sensitivity issues or CSRF bypass.
+
+**Expected:** Status 200 with successful login response
+
+**Actual:** Status 403 with detail 'CSRF Failed: CSRF cookie not set.'
+
+**Repro:**
+
+```
+1. Send a POST request to /api/login/ without setting the X-CSRFToken header.
+```
+
+**Suggested fix:** Ensure login endpoint enforces proper case sensitivity and requires a valid CSRF token.
+

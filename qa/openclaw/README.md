@@ -68,6 +68,7 @@ scripts/run-specialist.py security-tester PLAN-<round>-*.md
 scripts/run-specialist.py ui-tester PLAN-<round>-*.md
 scripts/run-specialist.py data-tester PLAN-<round>-*.md
 scripts/run-specialist.py exploratory-tester PLAN-<round>-*.md
+scripts/run-specialist.py charts-tester PLAN-<round>-*.md
 scripts/synthesize.py                     # Phase 5: refresh qa/findings.md index
 scripts/round-summary.py <round>          # Phase 7: write round summary file
 scripts/reset-fixtures.sh                 # Phase 8: clear oc_* users again
@@ -88,9 +89,13 @@ Local Ollama only. The mapping of role → model lives in
 | manager | `qwen2.5:14b` |
 | api-tester | `qwen2.5:14b` |
 | security-tester | `qwen2.5:14b` |
-| ui-tester | `gpt-oss:20b` |
+| ui-tester | `qwen2.5:14b` |
 | data-tester | `qwen2.5:14b` |
 | exploratory-tester | `mistral:7b` |
+| charts-tester | `qwen2.5:14b` |
+
+`charts-tester` defaults to `--target next` (port 3002) so checks can hit `/charts`
+and proxied `/api/charts/*` in one run.
 
 Change the file locally to retarget any role. Models must be installed
 via `ollama pull <name>` before use; `scripts/doctor.sh` verifies this.

@@ -12,7 +12,7 @@
       "api": "https://django-login-api.vercel.app"
     },
     "local": {
-      "web": "http://127.0.0.1:3000",
+      "web": "http://127.0.0.1:3002",
       "api": "http://127.0.0.1:8000"
     }
   },
@@ -27,7 +27,13 @@
     "ui-session-refresh",
     "ui-loading-and-disabled-states",
     "ui-basic-accessibility",
-    "browser-console-errors"
+    "browser-console-errors",
+    "ui-charts-page-public-gallery",
+    "ui-charts-interactive-hover-tooltips",
+    "ui-charts-create-flow-signed-in",
+    "api-charts-public-list",
+    "api-charts-community-list",
+    "api-charts-crud-authenticated"
   ],
   "pages": [
     {
@@ -45,6 +51,10 @@
     {
       "path": "/findings",
       "name": "qa-findings"
+    },
+    {
+      "path": "/charts",
+      "name": "charts"
     }
   ],
   "constraints": {

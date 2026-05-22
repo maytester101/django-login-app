@@ -21,7 +21,7 @@ deploy.
 ## Targets
 
 - **Web UI:** `https://django-login-web.vercel.app`
-- **Local web UI:** `http://127.0.0.1:3000`
+- **Local web UI:** `http://127.0.0.1:3002`
 - **API dependency:** `https://django-login-api.vercel.app`
 - **Local API dependency:** `http://127.0.0.1:8000`
 
@@ -38,6 +38,23 @@ deploy.
 9. Loading and disabled states prevent duplicate submissions.
 10. Basic accessibility: labels, keyboard focus, button/link names.
 11. Browser console has no unexpected errors during happy paths.
+
+## Charts page (`/charts`)
+
+12. Charts page loads without sign-in and shows the public gallery subtitle
+    ("Open to everyone").
+13. Public chart cards render bar, line, or pie previews from community data.
+14. Interactive charts: hovering a bar, line point, or pie slice shows a tooltip;
+    clicking pins the selection; pie legend buttons sync with slices.
+15. Signed-in users see "Create your chart", can save a chart (bar/pie/line),
+    toggle public/private, and remove their charts.
+16. Chart APIs: `GET /api/charts/public/` and `GET /api/charts/community/` work
+    without auth; `GET/POST /api/charts/` and `PATCH/DELETE /api/charts/<id>/`
+    require a session.
+
+Built-in automated checks (local Testing Platform): `ui-page-charts`,
+`api-charts-public`, `api-charts-community`, `api-charts-requires-auth`,
+`api-charts-create`.
 
 ## Operating Rules
 

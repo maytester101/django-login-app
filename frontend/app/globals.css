@@ -2304,6 +2304,163 @@ tr:last-child td {
   color: var(--muted);
 }
 
+.user-chart-interactive {
+  position: relative;
+}
+
+.user-chart-tooltip {
+  margin: 0 0 0.65rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.user-chart-tooltip strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.user-chart-tooltip span {
+  color: var(--muted);
+}
+
+.user-chart-bar-hit {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.user-chart-bar-group.is-dimmed,
+.user-chart-line-wrap .is-dimmed,
+.user-chart-pie-slice.is-dimmed {
+  opacity: 0.38;
+}
+
+.user-chart-bar-group.is-active .user-chart-bar-fill,
+.user-chart-pie-slice.is-active {
+  filter: brightness(1.12);
+}
+
+.user-chart-tone-success {
+  background: color-mix(in srgb, var(--success) 80%, transparent);
+}
+
+.user-chart-tone-failed {
+  background: color-mix(in srgb, var(--fail) 80%, transparent);
+}
+
+.user-chart-tone-neutral {
+  background: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+.user-chart-legend-button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.25rem 0.65rem;
+  align-items: center;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.user-chart-legend-button::before {
+  content: "";
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+}
+
+.user-chart-legend-button.user-chart-tone-success::before {
+  background: var(--success);
+}
+
+.user-chart-legend-button.user-chart-tone-failed::before {
+  background: var(--fail);
+}
+
+.user-chart-legend-button.user-chart-tone-neutral::before {
+  background: var(--accent);
+}
+
+.user-chart-legend-button:hover,
+.user-chart-legend-button.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.user-chart-legend-share {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.user-chart-pie-svg {
+  width: 140px;
+  height: 140px;
+}
+
+.user-chart-pie-slice {
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.user-chart-pie-slice.is-active {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.user-chart-line-svg {
+  width: 100%;
+  height: 160px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+.user-chart-line-path {
+  pointer-events: none;
+}
+
+.user-chart-line-dot {
+  fill: var(--accent);
+  pointer-events: none;
+}
+
+.user-chart-line-dot.user-chart-tone-success {
+  fill: var(--success);
+}
+
+.user-chart-line-dot.user-chart-tone-failed {
+  fill: var(--fail);
+}
+
+.user-chart-line-dot.is-active {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.user-chart-line-hit {
+  cursor: pointer;
+}
+
+.user-chart-line-labels span.is-active {
+  color: var(--text);
+  font-weight: 600;
+}
+
 @media (max-width: 640px) {
   .user-chart-pie-wrap {
     grid-template-columns: 1fr;

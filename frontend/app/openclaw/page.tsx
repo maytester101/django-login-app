@@ -22,7 +22,7 @@ export default async function OpenClawPage() {
           <h1>OpenClaw Runner</h1>
         </div>
         <p className="findings-subtitle">
-          Local Ollama QA harness. Each round drafts a charter, runs the five specialists
+          Local Ollama QA harness. Each round drafts a charter, runs the six specialists
           serially against the running Django + Next.js + Ollama stack, synthesises
           findings into <code>qa/findings.md</code>, and writes a round summary.
           Scripts live in <code>qa/openclaw/scripts/</code>.

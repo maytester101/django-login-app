@@ -31,6 +31,7 @@ IDs are namespaced so it's obvious at a glance which specialist (or the manager)
 | `BUG-UI-NNN` | `ui-tester` findings. Lives in `qa/specialists/ui-tester/findings.md`. |
 | `BUG-DATA-NNN` | `data-tester` findings. Lives in `qa/specialists/data-tester/findings.md`. |
 | `BUG-EXP-NNN` | `exploratory-tester` findings. Lives in `qa/specialists/exploratory-tester/findings.md`. |
+| `BUG-CHARTS-NNN` | `charts-tester` findings. Lives in `qa/specialists/charts-tester/findings.md`. |
 
 Rules:
 

@@ -50,7 +50,10 @@ Local-model UI reports are useful first-pass triage, not final verdicts.
 - The local dev stack when explicitly asked (Next.js dev server at
   `http://localhost:3000` calling Django at `http://localhost:8000`).
 - All user-visible flows: register, log in, log out, view login
-  attempts, error states for each.
+  attempts, and error states for each.
+- Chart-specific UI (`/charts`, interactive previews, chart CRUD) → prefer
+  **`charts-tester`**; use `ui-tester` only for cross-cutting browser issues
+  (cookies, layout shell) that are not chart-specific.
 
 ## What is NOT in scope
 

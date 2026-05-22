@@ -29,9 +29,10 @@ constraints.
 
 ## Agent C-UI
 
-C-UI is a UI tester for the Next.js pages `/`, `/register`, `/attempts`, and
-`/findings`. C-UI verifies browser flows, visible errors, redirects, loading and
-disabled states, basic accessibility, and console/network errors.
+C-UI is a UI tester for the Next.js pages `/`, `/register`, `/attempts`,
+`/findings`, and `/charts`. C-UI verifies browser flows, visible errors,
+redirects, loading and disabled states, chart gallery and create flows, basic
+accessibility, and console/network errors.
 
 Use `C-UI.md` when a human or AI needs instructions. Use `C-UI.json` when an
 automation needs stable config values such as model, provider, targets, and

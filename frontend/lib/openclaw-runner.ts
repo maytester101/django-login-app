@@ -13,6 +13,7 @@ export type PhaseId =
   | "specialist:ui-tester"
   | "specialist:data-tester"
   | "specialist:exploratory-tester"
+  | "specialist:charts-tester"
   | "synthesize"
   | "round-summary"
   | "cleanup";
@@ -56,6 +57,7 @@ export const ALL_PHASES: { id: PhaseId; label: string; defaultOn: boolean }[] = 
   { id: "specialist:ui-tester", label: "run-specialist ui-tester", defaultOn: true },
   { id: "specialist:data-tester", label: "run-specialist data-tester", defaultOn: true },
   { id: "specialist:exploratory-tester", label: "run-specialist exploratory-tester", defaultOn: true },
+  { id: "specialist:charts-tester", label: "run-specialist charts-tester", defaultOn: true },
   { id: "synthesize", label: "synthesize.py (refresh qa/findings.md)", defaultOn: true },
   { id: "round-summary", label: "round-summary.py", defaultOn: true },
   { id: "cleanup", label: "cleanup.sh (prune old logs)", defaultOn: false },
