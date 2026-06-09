@@ -12,6 +12,7 @@ def _database_url() -> Optional[str]:
     """Resolve DB URL from Vercel/Neon (plain or Storage-integration prefixed names)."""
     for key in (
         "DATABASE_URL",
+        "DATABASE_URL_UNPOOLED",
         "POSTGRES_URL",
         "POSTGRES_PRISMA_URL",
         "NEON_DATABASE_URL",

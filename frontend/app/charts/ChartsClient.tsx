@@ -71,7 +71,9 @@ function ChartCard({
             <button
               type="button"
               className="btn-secondary user-chart-remove"
-              onClick={() => onRemove?.(chart.id)}
+              onClick={() => {
+                if (typeof chart.id === "number") onRemove?.(chart.id);
+              }}
             >
               Remove
             </button>
