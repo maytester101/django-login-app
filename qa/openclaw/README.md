@@ -11,6 +11,7 @@ execution against the live app runs through Python.
 | Path | Purpose | Tracked in git? |
 |---|---|---|
 | `config.example.json` | Template config — copy to `config.local.json` and edit | Yes |
+| `config.production.json` | Production Vercel targets for local OpenClaw runs — copy to `config.local.json` | Yes |
 | `config.local.json` | Local-only model and URL config (per developer) | No |
 | `plans/PLAN-NNN-*.md` | Round charters drafted by the manager model and approved by a human | Yes |
 | `test-sets/` | Generated check definitions per specialist (JSON) | No |
@@ -50,10 +51,27 @@ cases (e.g. `valid_username`, `existing_username`), is untouched.
 
 ## First-time setup
 
+**Local stack** (Django + Next.js on this machine):
+
 ```
 cp qa/openclaw/config.example.json qa/openclaw/config.local.json
 # Edit qa/openclaw/config.local.json to match the models you have installed.
 ```
+
+**Production Vercel** (Ollama local; HTTP probes hit deployed API + UI):
+
+```
+cp qa/openclaw/config.production.json qa/openclaw/config.local.json
+# Adjust models.* if your Ollama tags differ from the defaults.
+```
+
+Production URLs in `config.production.json`:
+
+- API: `https://django-login-app.vercel.app`
+- UI: `https://django-login-web.vercel.app`
+- Ollama: `http://127.0.0.1:11434` (always local)
+
+OpenClaw still runs from your machine (`http://127.0.0.1:3000/openclaw`). It does not run on Vercel.
 
 ## Workflow (one round)
 
