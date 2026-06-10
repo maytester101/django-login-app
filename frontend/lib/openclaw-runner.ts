@@ -120,13 +120,6 @@ function findWindowsBash(): string | null {
   return null;
 }
 
-function bashAvailable(): boolean {
-  if (process.platform !== "win32") {
-    return true;
-  }
-  return findWindowsBash() !== null;
-}
-
 function resolveBashCmd(): string {
   if (process.platform !== "win32") {
     return "bash";
@@ -146,7 +139,8 @@ function shellPhase(
   pyRel: string,
   python: string,
 ): { cmd: string; args: string[] } {
-  if (process.platform === "win32" && !bashAvailable()) {
+  // Windows: always use the Python ports (no jq / Git Bash required).
+  if (process.platform === "win32") {
     return { cmd: python, args: [pyRel] };
   }
   return { cmd: resolveBashCmd(), args: [bashRel] };
