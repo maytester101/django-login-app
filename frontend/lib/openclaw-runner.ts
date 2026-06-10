@@ -120,6 +120,13 @@ function findWindowsBash(): string | null {
   return null;
 }
 
+function bashAvailable(): boolean {
+  if (process.platform !== "win32") {
+    return true;
+  }
+  return findWindowsBash() !== null;
+}
+
 function resolveBashCmd(): string {
   if (process.platform !== "win32") {
     return "bash";
@@ -132,6 +139,17 @@ function resolveBashCmd(): string {
     );
   }
   return bash;
+}
+
+function shellPhase(
+  bashRel: string,
+  pyRel: string,
+  python: string,
+): { cmd: string; args: string[] } {
+  if (process.platform === "win32" && !bashAvailable()) {
+    return { cmd: python, args: [pyRel] };
+  }
+  return { cmd: resolveBashCmd(), args: [bashRel] };
 }
 
 function runnerEnv(): NodeJS.ProcessEnv {
@@ -239,15 +257,22 @@ function specCommandFor(
   round: number,
   planFile: string | null,
 ): { cmd: string; args: string[] } | { skip: true; reason: string } {
-  const bash = resolveBashCmd();
   const python = resolvePythonCmd();
   switch (phaseId) {
     case "doctor":
-      return { cmd: bash, args: ["qa/openclaw/scripts/doctor.sh"] };
+      return shellPhase("qa/openclaw/scripts/doctor.sh", "qa/openclaw/scripts/doctor.py", python);
     case "preflight":
-      return { cmd: bash, args: ["qa/openclaw/scripts/preflight.sh"] };
+      return shellPhase(
+        "qa/openclaw/scripts/preflight.sh",
+        "qa/openclaw/scripts/preflight.py",
+        python,
+      );
     case "reset-fixtures":
-      return { cmd: bash, args: ["qa/openclaw/scripts/reset-fixtures.sh"] };
+      return shellPhase(
+        "qa/openclaw/scripts/reset-fixtures.sh",
+        "qa/openclaw/scripts/reset_fixtures.py",
+        python,
+      );
     case "draft-plan":
       return {
         cmd: python,
@@ -258,7 +283,7 @@ function specCommandFor(
     case "round-summary":
       return { cmd: python, args: ["qa/openclaw/scripts/round-summary.py", String(round)] };
     case "cleanup":
-      return { cmd: bash, args: ["qa/openclaw/scripts/cleanup.sh"] };
+      return shellPhase("qa/openclaw/scripts/cleanup.sh", "qa/openclaw/scripts/cleanup.py", python);
     default: {
       if (phaseId.startsWith("specialist:")) {
         const role = phaseId.slice("specialist:".length);
