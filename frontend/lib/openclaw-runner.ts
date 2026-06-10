@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, existsSync, type WriteStream } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -80,23 +80,77 @@ function resolvePythonCmd(): string {
   return process.platform === "win32" ? "python" : "python3";
 }
 
+function gitBashCandidates(): string[] {
+  const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+  const programFilesX86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+  const localAppData = process.env.LOCALAPPDATA || "";
+  const userProfile = process.env.USERPROFILE || "";
+  return [
+    process.env.BASH_PATH,
+    process.env.OPENCLAW_BASH,
+    join(programFiles, "Git", "bin", "bash.exe"),
+    join(programFiles, "Git", "usr", "bin", "bash.exe"),
+    join(programFilesX86, "Git", "bin", "bash.exe"),
+    join(localAppData, "Programs", "Git", "bin", "bash.exe"),
+    join(userProfile, "scoop", "apps", "git", "current", "bin", "bash.exe"),
+  ].filter((value): value is string => Boolean(value && value.trim()));
+}
+
+function findWindowsBash(): string | null {
+  for (const candidate of gitBashCandidates()) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  try {
+    const output = execFileSync("where.exe", ["bash"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    const first = output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean);
+    if (first && existsSync(first)) {
+      return first;
+    }
+  } catch {
+    // where.exe returns non-zero when bash is not on PATH.
+  }
+  return null;
+}
+
 function resolveBashCmd(): string {
   if (process.platform !== "win32") {
     return "bash";
   }
-  const candidates = [
-    process.env.BASH_PATH,
-    "bash",
-    "C:\\Program Files\\Git\\bin\\bash.exe",
-    "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
-    "C:\\Program Files (x86)\\Git\\bin\\bash.exe",
-  ].filter((value): value is string => Boolean(value && value.trim()));
-  for (const candidate of candidates) {
-    if (candidate === "bash" || existsSync(candidate)) {
-      return candidate;
-    }
+  const bash = findWindowsBash();
+  if (!bash) {
+    throw new Error(
+      "bash was not found. Install Git for Windows (https://git-scm.com/download/win) " +
+        "or set BASH_PATH to the full path of bash.exe before starting Next.js.",
+    );
   }
-  return "bash";
+  return bash;
+}
+
+function runnerEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  if (process.platform !== "win32") {
+    return env;
+  }
+  const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+  const programFilesX86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+  const pathDirs = [
+    join(programFiles, "Git", "bin"),
+    join(programFiles, "Git", "usr", "bin"),
+    join(programFilesX86, "Git", "bin"),
+    join(process.env.LOCALAPPDATA || "", "Programs", "Git", "bin"),
+  ].filter((dir) => existsSync(dir));
+  if (pathDirs.length > 0) {
+    env.PATH = [...pathDirs, env.PATH || ""].join(";");
+  }
+  return env;
 }
 
 function ocRunsDir(): string {
@@ -234,8 +288,9 @@ function runSpawned(
     }
     const child = spawn(cmd, args, {
       cwd,
-      env: process.env,
+      env: runnerEnv(),
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
     const onAbort = () => {
       try {
@@ -248,6 +303,15 @@ function runSpawned(
     child.stderr?.on("data", (chunk: Buffer) => logStream.write(chunk));
     child.on("error", (err) => {
       abort.removeEventListener("abort", onAbort);
+      if ("code" in err && err.code === "ENOENT") {
+        rejectPromise(
+          new Error(
+            `Could not run ${cmd}. On Windows, install Git for Windows and set BASH_PATH ` +
+              `to bash.exe if needed (for example C:\\Program Files\\Git\\bin\\bash.exe).`,
+          ),
+        );
+        return;
+      }
       rejectPromise(err);
     });
     child.on("close", (code, signal) => {
