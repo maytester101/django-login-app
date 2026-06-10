@@ -80,7 +80,7 @@ OpenClaw runs from the Next.js dev server on your PC. You need all of the follow
 | Tool | Purpose | Install |
 |------|---------|---------|
 | **Ollama** | Local LLM (`127.0.0.1:11434`) | [ollama.com](https://ollama.com) |
-| **Git for Windows** | Provides `bash` for `doctor.sh` | [git-scm.com](https://git-scm.com/download/win) |
+| **Git for Windows** | Provides `bash.exe` for `doctor.sh` | [git-scm.com](https://git-scm.com/download/win) |
 | **jq** | JSON parsing in bash scripts | `winget install jqlang.jq` |
 | **Python venv** | Django + OpenClaw Python scripts | `python -m venv .venv` in repo root |
 
@@ -101,6 +101,15 @@ bash qa/openclaw/scripts/doctor.sh
 ```
 
 If `doctor.sh` passes, start the UI (`npm run dev` in `frontend/`) and open `http://127.0.0.1:3000/openclaw`.
+
+If the OpenClaw log shows `spawn bash ENOENT`, Git Bash is not visible to Node. Either add
+`C:\Program Files\Git\bin` to your user PATH, or set `BASH_PATH` before `npm run dev`:
+
+```powershell
+$env:BASH_PATH = "C:\Program Files\Git\bin\bash.exe"
+cd frontend
+npm run dev -- --hostname 127.0.0.1 --port 3000
+```
 
 ## Workflow (one round)
 
