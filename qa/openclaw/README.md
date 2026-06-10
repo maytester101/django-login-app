@@ -96,9 +96,11 @@ Ensure `config.local.json` `nextUrl` matches where Next.js runs (default `http:/
 Quick preflight from PowerShell (repo root):
 
 ```powershell
-copy qa\openclaw\config.example.json qa\openclaw\config.local.json
-bash qa/openclaw/scripts/doctor.sh
+copy qa\openclaw\config.production.json qa\openclaw\config.local.json
+python qa\openclaw\scripts\doctor.py
 ```
+
+On Windows without Git Bash, use the `.py` scripts (`doctor.py`, `preflight.py`, etc.). The OpenClaw UI runner picks them automatically when `bash` is not installed.
 
 If `doctor.sh` passes, start the UI (`npm run dev` in `frontend/`) and open `http://127.0.0.1:3000/openclaw`.
 
