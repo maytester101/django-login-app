@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createWriteStream, type WriteStream } from "node:fs";
+import { createWriteStream, existsSync, type WriteStream } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 
@@ -65,6 +65,38 @@ export const ALL_PHASES: { id: PhaseId; label: string; defaultOn: boolean }[] = 
 
 function repoRoot(): string {
   return resolve(process.cwd(), "..");
+}
+
+function resolvePythonCmd(): string {
+  const root = repoRoot();
+  const venvWin = resolve(root, ".venv", "Scripts", "python.exe");
+  const venvUnix = resolve(root, ".venv", "bin", "python");
+  if (process.platform === "win32" && existsSync(venvWin)) {
+    return venvWin;
+  }
+  if (existsSync(venvUnix)) {
+    return venvUnix;
+  }
+  return process.platform === "win32" ? "python" : "python3";
+}
+
+function resolveBashCmd(): string {
+  if (process.platform !== "win32") {
+    return "bash";
+  }
+  const candidates = [
+    process.env.BASH_PATH,
+    "bash",
+    "C:\\Program Files\\Git\\bin\\bash.exe",
+    "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+    "C:\\Program Files (x86)\\Git\\bin\\bash.exe",
+  ].filter((value): value is string => Boolean(value && value.trim()));
+  for (const candidate of candidates) {
+    if (candidate === "bash" || existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return "bash";
 }
 
 function ocRunsDir(): string {
@@ -153,24 +185,26 @@ function specCommandFor(
   round: number,
   planFile: string | null,
 ): { cmd: string; args: string[] } | { skip: true; reason: string } {
+  const bash = resolveBashCmd();
+  const python = resolvePythonCmd();
   switch (phaseId) {
     case "doctor":
-      return { cmd: "bash", args: ["qa/openclaw/scripts/doctor.sh"] };
+      return { cmd: bash, args: ["qa/openclaw/scripts/doctor.sh"] };
     case "preflight":
-      return { cmd: "bash", args: ["qa/openclaw/scripts/preflight.sh"] };
+      return { cmd: bash, args: ["qa/openclaw/scripts/preflight.sh"] };
     case "reset-fixtures":
-      return { cmd: "bash", args: ["qa/openclaw/scripts/reset-fixtures.sh"] };
+      return { cmd: bash, args: ["qa/openclaw/scripts/reset-fixtures.sh"] };
     case "draft-plan":
       return {
-        cmd: "python3",
+        cmd: python,
         args: ["qa/openclaw/scripts/draft-plan.py", "--round", String(round)],
       };
     case "synthesize":
-      return { cmd: "python3", args: ["qa/openclaw/scripts/synthesize.py"] };
+      return { cmd: python, args: ["qa/openclaw/scripts/synthesize.py"] };
     case "round-summary":
-      return { cmd: "python3", args: ["qa/openclaw/scripts/round-summary.py", String(round)] };
+      return { cmd: python, args: ["qa/openclaw/scripts/round-summary.py", String(round)] };
     case "cleanup":
-      return { cmd: "bash", args: ["qa/openclaw/scripts/cleanup.sh"] };
+      return { cmd: bash, args: ["qa/openclaw/scripts/cleanup.sh"] };
     default: {
       if (phaseId.startsWith("specialist:")) {
         const role = phaseId.slice("specialist:".length);
@@ -179,7 +213,7 @@ function specCommandFor(
           const testSetName = `PLAN-${paddedRound(round)}.json`;
           args.push("--plan", `qa/openclaw/test-sets/${testSetName}`);
         }
-        return { cmd: "python3", args };
+        return { cmd: python, args };
       }
       return { skip: true, reason: `Unknown phase ${phaseId}` };
     }

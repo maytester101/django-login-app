@@ -73,6 +73,35 @@ Production URLs in `config.production.json`:
 
 OpenClaw still runs from your machine (`http://127.0.0.1:3000/openclaw`). It does not run on Vercel.
 
+## Windows prerequisites
+
+OpenClaw runs from the Next.js dev server on your PC. You need all of the following:
+
+| Tool | Purpose | Install |
+|------|---------|---------|
+| **Ollama** | Local LLM (`127.0.0.1:11434`) | [ollama.com](https://ollama.com) |
+| **Git for Windows** | Provides `bash` for `doctor.sh` | [git-scm.com](https://git-scm.com/download/win) |
+| **jq** | JSON parsing in bash scripts | `winget install jqlang.jq` |
+| **Python venv** | Django + OpenClaw Python scripts | `python -m venv .venv` in repo root |
+
+Pull models named in your config (at minimum):
+
+```
+ollama pull qwen2.5:14b
+ollama pull mistral:7b
+```
+
+Ensure `config.local.json` `nextUrl` matches where Next.js runs (default `http://127.0.0.1:3000`).
+
+Quick preflight from PowerShell (repo root):
+
+```powershell
+copy qa\openclaw\config.example.json qa\openclaw\config.local.json
+bash qa/openclaw/scripts/doctor.sh
+```
+
+If `doctor.sh` passes, start the UI (`npm run dev` in `frontend/`) and open `http://127.0.0.1:3000/openclaw`.
+
 ## Workflow (one round)
 
 ```
