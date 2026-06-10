@@ -1,7 +1,7 @@
 {
   "ollamaUrl": "http://127.0.0.1:11434",
   "djangoUrl": "http://127.0.0.1:8000",
-  "nextUrl": "http://localhost:3002",
+  "nextUrl": "http://127.0.0.1:3000",
   "usernamePrefix": "oc_",
   "models": {
     "manager": "qwen2.5:14b",
