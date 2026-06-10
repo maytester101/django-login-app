@@ -100,7 +100,7 @@ copy qa\openclaw\config.production.json qa\openclaw\config.local.json
 python qa\openclaw\scripts\doctor.py
 ```
 
-On Windows without Git Bash, use the `.py` scripts (`doctor.py`, `preflight.py`, etc.). The OpenClaw UI runner picks them automatically when `bash` is not installed.
+On Windows, the OpenClaw UI runner always uses the `.py` scripts (`doctor.py`, `preflight.py`, etc.) so `jq` and Git Bash are not required. You can still run `python qa\openclaw\scripts\doctor.py` manually.
 
 If `doctor.sh` passes, start the UI (`npm run dev` in `frontend/`) and open `http://127.0.0.1:3000/openclaw`.
 
